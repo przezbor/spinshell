@@ -1,0 +1,106 @@
+
+import { defineTheme, type Theme } from "../tokens";
+import { OPENCODE_HUES } from "./hues";
+
+const hues = OPENCODE_HUES;
+const g = hues.gray;
+
+export const opencodeDark: Theme = defineTheme({
+  id: "opencode-dark",
+  name: "OpenCode Dark",
+  variant: "dark",
+  hues,
+  text: {
+    base: g[100],
+    muted: g[300],
+    faint: g[400],
+    selection: g[100],
+  },
+  background: {
+    base: g[900],
+    raised: g[800],
+    overlay: g[700],
+    input: g[800],
+    hovered: g[700],
+    selected: hues.blue[900],
+  },
+  border: {
+    base: g[600],
+    muted: g[700],
+    focused: hues.blue[400],
+    selected: hues.blue[500],
+  },
+  scrollbar: {
+    track: g[800],
+    thumb: g[600],
+    thumbHovered: g[500],
+    thumbActive: g[400],
+  },
+  diff: {
+    added: hues.green[400],
+    removed: hues.red[400],
+    context: g[400],
+    addedBackground: hues.green[900],
+    removedBackground: hues.red[900],
+    header: hues.cyan[400],
+  },
+  syntax: {
+    keyword: hues.purple[400],
+    string: hues.green[400],
+    number: hues.orange[400],
+    comment: g[400],
+    function: hues.blue[400],
+    variable: g[200],
+    type: hues.cyan[400],
+    operator: g[300],
+    punctuation: g[400],
+    constant: hues.orange[300],
+    tag: hues.red[400],
+    attribute: hues.yellow[400],
+    property: hues.cyan[300],
+    regexp: hues.orange[300],
+  },
+  markdown: {
+    heading: hues.blue[400],
+    link: hues.cyan[400],
+    code: hues.orange[300],
+    codeBlock: g[200],
+    emphasis: hues.yellow[300],
+    strong: g[100],
+    quote: g[400],
+    list: hues.cyan[400],
+    hr: g[600],
+    image: hues.purple[400],
+  },
+  status: {
+    info: hues.blue[400],
+    success: hues.green[400],
+    warning: hues.yellow[400],
+    error: hues.red[400],
+    muted: g[400],
+  },
+  primary: {
+    base: hues.blue[600],
+    text: g[100],
+    $hovered: hues.blue[500],
+    $focused: hues.blue[400],
+    $selected: hues.blue[700],
+    $disabled: g[700],
+  },
+  secondary: {
+    base: g[700],
+    text: g[100],
+    $hovered: g[600],
+    $focused: g[500],
+    $selected: g[600],
+    $disabled: g[800],
+  },
+  destructive: {
+    base: hues.red[600],
+    text: g[100],
+    $hovered: hues.red[500],
+    $focused: hues.red[400],
+    $selected: hues.red[700],
+    $disabled: g[700],
+  },
+});

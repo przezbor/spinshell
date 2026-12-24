@@ -1,0 +1,20 @@
+# abhaengigkeiten und build-ausgaben
+node_modules/
+dist/
+build/
+.output/
+.bun-cache/
+*.tsbuildinfo
+
+# lokale umgebung und secrets
+.env
+.env.*
+!.env.example
+
+# lokale temporaere/debug-artefakte
+tmp/
+
+# logs und os-dateien
+*.log
+.DS_Store
+Thumbs.db

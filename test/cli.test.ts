@@ -1,0 +1,89 @@
+import { describe, expect, test } from "bun:test";
+import { cliHelpText, cliVersionText, parseCliArgs } from "../src/cli";
+
+describe("CLI-Argumente", () => {
+  test("ohne Argumente startet die TUI", () => {
+    expect(parseCliArgs([])).toEqual({ kind: "run" });
+  });
+
+  test("--help und --version geben Text aus, Unbekanntes endet mit Exit 2", () => {
+    expect(parseCliArgs(["--help"])).toEqual({
+      kind: "print",
+      text: cliHelpText(),
+      exitCode: 0,
+    });
+    expect(parseCliArgs(["-v"])).toEqual({
+      kind: "print",
+      text: cliVersionText(),
+      exitCode: 0,
+    });
+    const unknown = parseCliArgs(["--wat"]);
+    expect(unknown.kind).toBe("print");
+    if (unknown.kind === "print") {
+      expect(unknown.exitCode).toBe(2);
+      expect(unknown.text).toContain("--wat");
+    }
+  });
+
+  test("--continue/--c/-c sind eigene Modi, nehmen optional eine Session und schließen --daemon aus", () => {
+    expect(parseCliArgs(["--continue"])).toEqual({ kind: "continue" });
+    expect(parseCliArgs(["--c"])).toEqual({ kind: "continue" });
+    expect(parseCliArgs(["-c"])).toEqual({ kind: "continue" });
+    expect(parseCliArgs(["-c", "alice@spin-general"])).toEqual({
+      kind: "continue",
+      session: "alice@spin-general",
+    });
+    expect(parseCliArgs(["--continue", "s2"])).toEqual({
+      kind: "continue",
+      session: "s2",
+    });
+    expect(parseCliArgs(["-c", "a", "b"]).kind).toBe("print");
+    expect(parseCliArgs(["--daemon"])).toEqual({ kind: "daemon" });
+    const removedStop = parseCliArgs(["--stop"]);
+    expect(removedStop.kind).toBe("print");
+    if (removedStop.kind === "print") expect(removedStop.exitCode).toBe(2);
+    const conflict = parseCliArgs(["--continue", "--daemon"]);
+    expect(conflict.kind).toBe("print");
+    if (conflict.kind === "print") expect(conflict.exitCode).toBe(2);
+    const dirConflict = parseCliArgs(["--continue", "--dir=/tmp/x"]);
+    expect(dirConflict.kind).toBe("print");
+    if (dirConflict.kind === "print") expect(dirConflict.exitCode).toBe(2);
+  });
+
+  test("daemon start|stop|restart|status|session steuert den Hintergrund-Daemon", () => {
+    for (const command of [
+      "start",
+      "stop",
+      "restart",
+      "status",
+      "session",
+    ] as const) {
+      expect(parseCliArgs(["daemon", command])).toEqual({
+        kind: "daemon-control",
+        command,
+      });
+    }
+    expect(cliHelpText()).toContain("daemon status");
+    expect(cliHelpText()).toContain("daemon session");
+    const missing = parseCliArgs(["daemon"]);
+    expect(missing.kind).toBe("print");
+    if (missing.kind === "print") expect(missing.exitCode).toBe(2);
+    const unknown = parseCliArgs(["daemon", "bogus"]);
+    expect(unknown.kind).toBe("print");
+    if (unknown.kind === "print") expect(unknown.exitCode).toBe(2);
+    const conflict = parseCliArgs(["daemon", "start", "--continue"]);
+    expect(conflict.kind).toBe("print");
+    if (conflict.kind === "print") expect(conflict.exitCode).toBe(2);
+  });
+
+  test("--install/--uninstall mit optionalem --dir, --dir allein ist ein Fehler", () => {
+    expect(parseCliArgs(["--install"])).toEqual({ kind: "install", dir: null });
+    expect(parseCliArgs(["--uninstall", "--dir=/opt/spinshell"])).toEqual({
+      kind: "uninstall",
+      dir: "/opt/spinshell",
+    });
+    const dirOnly = parseCliArgs(["--dir=/tmp/x"]);
+    expect(dirOnly.kind).toBe("print");
+    if (dirOnly.kind === "print") expect(dirOnly.exitCode).toBe(2);
+  });
+});

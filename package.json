@@ -1,0 +1,32 @@
+{
+  "name": "spinshell",
+  "version": "1.1.0",
+  "description": "spinshell - unofficial third-party community chat client for Spinchat (spin.de, spinchat.com) by xeno; not affiliated with spin.de or Spin AG",
+  "author": "xeno",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "spinshell": "./src/index.tsx"
+  },
+  "scripts": {
+    "start": "bun src/index.tsx",
+    "dev": "bun src/index.tsx",
+    "build": "bun scripts/build.ts",
+    "build:all": "bun scripts/build.ts --all",
+    "release": "bun scripts/release.ts",
+    "install:bin": "bun scripts/install.ts",
+    "uninstall:bin": "bun scripts/install.ts --uninstall",
+    "typecheck": "bun x tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@opentui/core": "^0.9.19",
+    "@opentui/solid": "^0.9.19",
+    "solid-js": "1.9.16"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "5.9"
+  }
+}
