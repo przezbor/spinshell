@@ -72,8 +72,8 @@ describe("ChatClient – Goofy-Konsolenzeilen", () => {
       "console.log.connecting",
     ]);
     expect(initial[0]?.params).toEqual({ host: "www.spin.de" });
-    expect(initial[1]?.params).toEqual({ session: "tes***789" });
-    expect(initial[2]?.params).toEqual({ secret: "012***def" });
+    expect(initial[1]?.params).toEqual({ session: `tes${"*".repeat(20)}789` });
+    expect(initial[2]?.params).toEqual({ secret: `012${"*".repeat(26)}def` });
     expect(initial[3]?.params).toEqual({ port: 3003 });
 
     h.transport.state({ name: "streaming" });

@@ -63,6 +63,16 @@ import {
   urlstr,
 } from "../src/spinchat/encoding";
 import {
+  CHANNELS_MAX_RESPONSE_BYTES,
+  ChannelsError,
+  buildChannelsIndexUrl,
+  buildChannelsUrl,
+  fetchChannels,
+  parseChannelsHtml,
+  type ChannelsErrorCode,
+  type ChannelsOptions,
+} from "../src/spinchat/channels";
+import {
   FriendsError,
   buildFriendsUrl,
   fetchFriends,
@@ -381,6 +391,319 @@ describe("Spinpunkte", () => {
       expect((error as SpinPointsError).code).toBe("invalid-response");
       expect(calls).toBe(1);
     }
+  });
+});
+
+describe("Kanaele", () => {
+  test("parseChannelsHtml liest Raumlisten, Gruppen, Codes und Nutzerzahlen", () => {
+    const html = `
+      <table class="list" id="roomlist">
+        <tr>
+          <td class="col1"><a href="/chat/room-info?c=_%40g123"><img src="/img/room-group.png"></a></td>
+          <td class="col2"><a href="#" onclick="return j('Comic \\/ Manga \\u0026 Co')"><b>Comic</b> &amp; Manga</a></td>
+          <td class="col3">VOLL</td>
+        </tr>
+        <tr>
+          <td class="col1"><a href="//www.spin.de/chat/room-info?foo=1&amp;c=ABC%201">Info</a></td>
+          <td class="col2"><a onclick="return j('_@g42')">Gruppe</a></td>
+          <td class="col3"> 12 </td>
+        </tr>
+        <tr>
+          <td class="col1"><a href="/chat/room-info?c=_%40g777">Info</a></td>
+          <td class="col2"><a>Nur Info-Gruppe</a></td>
+          <td class="col3">3</td>
+        </tr>
+        <tr>
+          <td class="col1"></td>
+          <td class="col2"><a href="index?cat=11">Mehr regionale Chatr\u00e4ume...</a></td>
+          <td class="col3"></td>
+        </tr>
+      </table>
+      <table class="list ruler roomlist">
+        <tr class="odd">
+          <td class="col1"></td>
+          <td class="col2"><a href="#" onclick="$('#statepartDEBY').slideToggle();return false;"><b>Bayern</b> <small>(21 R\u00e4ume)</small></a></td>
+          <td class="col3">56</td>
+        </tr>
+        <tr class="even">
+          <td class="col1"><a href="/chat/room-info?c=Ulm"><img src="/static/image/icon/room.png"></a></td>
+          <td class="col2"><a onclick="return j('Ulm')">Ulm</a></td>
+          <td class="col3"><a>2</a></td>
+        </tr>
+      </table>
+    `;
+    expect(parseChannelsHtml(html, "3", "https://www.spin.de")).toEqual([
+      {
+        name: "Comic & Manga",
+        joinCode: "Comic / Manga & Co",
+        infoCode: "_@g123",
+        users: -1,
+        isGroup: true,
+        category: "3",
+      },
+      {
+        name: "Gruppe",
+        joinCode: "_@g42",
+        infoCode: "ABC 1",
+        users: 12,
+        isGroup: true,
+        category: "3",
+      },
+      {
+        name: "Nur Info-Gruppe",
+        joinCode: null,
+        infoCode: "_@g777",
+        users: 3,
+        isGroup: true,
+        category: "3",
+      },
+      {
+        name: "Ulm",
+        joinCode: "Ulm",
+        infoCode: "Ulm",
+        users: 2,
+        isGroup: false,
+        category: "3",
+      },
+    ]);
+  });
+
+  test("fetchChannels holt die Web-Session, primaet /chat/, laedt Kategorien gedrosselt und dedupliziert", async () => {
+    expect(buildChannelsUrl(target)).toBe("https://www.spin.de/chat/");
+    expect(buildChannelsIndexUrl(getTarget("spinchat"), "3")).toBe(
+      "https://www.spinchat.com/chat/index?cat=3&sort=0",
+    );
+
+    const overviewHtml =
+      '<select id="cat" name="cat">' +
+      '<option value="-2">\u00dcbersicht</option>' +
+      '<option value="-1">Alle</option>' +
+      '<option value="0">Tempor\u00e4r</option>' +
+      '<option value="11">Regional</option>' +
+      "</select>";
+    const categoryHtml =
+      '<table id="roomlist"><tr>' +
+      '<td class="col1"><a href="/chat/room-info?c=Info1">Info</a></td>' +
+      '<td class="col2"><a onclick="return j(\'JoinOne\')">Gr\u00fc\u00dfe \u00a4</a></td>' +
+      '<td class="col3">7</td>' +
+      "</tr><tr>" +
+      '<td class="col1"></td>' +
+      '<td class="col2"><a onclick="return j(\'JoinOne\')">Duplicate</a></td>' +
+      '<td class="col3">3</td>' +
+      "</tr></table>";
+    const isoBytes = (text: string): Uint8Array<ArrayBuffer> => {
+      const bytes = new Uint8Array(text.length);
+      for (let i = 0; i < text.length; i += 1) {
+        bytes[i] = text.charCodeAt(i);
+      }
+      return bytes;
+    };
+    const { fetchImpl, calls } = mockFetch((url, init) => {
+      const path = new URL(url).pathname;
+      if (path === "/login/setsession") {
+        if (init?.method === "POST") {
+          const headers = new Headers({ Location: "/loggedin?nochat=1" });
+          headers.append("set-cookie", "session1=web-secret-1; Path=/; HttpOnly");
+          headers.append("set-cookie", "session2=web-secret-2; Path=/");
+          return new Response(null, { status: 303, headers });
+        }
+        return new Response(
+          '<form action="setsession" method="post">' +
+            '<input type="hidden" name="session" value="sess-CHANNELS">' +
+            '<input type="hidden" name="target" value="/home">' +
+            "</form>",
+          { status: 200, headers: { "Content-Type": "text/html" } },
+        );
+      }
+      if (path === "/chat/") {
+        return new Response(isoBytes(overviewHtml), { status: 200 });
+      }
+      return new Response(isoBytes(categoryHtml), { status: 200 });
+    });
+
+    const result = await fetchChannels({
+      target,
+      session: "sess-CHANNELS",
+      secret: "sec-CHANNELS",
+      fetchImpl,
+      delayMs: 0,
+    });
+
+    expect(calls).toHaveLength(6);
+    expect(calls[0]!.url).toBe(
+      buildBrowserLoginUrl(target, "sess-CHANNELS"),
+    );
+    expect(calls[0]!.init?.method).toBe("GET");
+    expect(calls[1]!.url).toBe("https://www.spin.de/login/setsession");
+    expect(calls[1]!.init?.method).toBe("POST");
+    expect(
+      new URLSearchParams(String(calls[1]!.init?.body)).get("session"),
+    ).toBe("sess-CHANNELS");
+    expect(calls[2]!.url).toBe("https://www.spin.de/chat/");
+    expect(calls[2]!.init?.method).toBe("GET");
+    expect(calls[2]!.init?.headers).toEqual({
+      Accept: "text/html,application/xhtml+xml",
+      Referer: "https://www.spin.de/",
+      "User-Agent": "Mozilla/5.0",
+      Cookie: "session1=web-secret-1; session2=web-secret-2",
+    });
+    expect(calls[3]!.url).toBe(
+      "https://www.spin.de/chat/index?cat=-1&sort=0",
+    );
+    expect(calls[4]!.url).toBe(
+      "https://www.spin.de/chat/index?cat=0&sort=0",
+    );
+    expect(calls[5]!.url).toBe(
+      "https://www.spin.de/chat/index?cat=11&sort=0",
+    );
+    expect(result).toEqual([
+      {
+        name: "Gr\u00fc\u00dfe \u20ac",
+        joinCode: "JoinOne",
+        infoCode: "Info1",
+        users: 7,
+        isGroup: false,
+        category: "-1",
+      },
+    ]);
+  });
+
+  function channelsBaseOptions(
+    overrides: Partial<ChannelsOptions> = {},
+  ): ChannelsOptions {
+    return {
+      target,
+      session: "sess-CHANNELS-SECRET",
+      secret: "sec-CHANNELS-SECRET",
+      delayMs: 0,
+      ...overrides,
+    };
+  }
+
+  async function expectChannelsError(
+    promise: Promise<unknown>,
+    code: ChannelsErrorCode,
+    httpStatus?: number,
+  ): Promise<ChannelsError> {
+    try {
+      await promise;
+    } catch (error) {
+      expect(error).toBeInstanceOf(ChannelsError);
+      const channelsError = error as ChannelsError;
+      expect(channelsError.code).toBe(code);
+      expect(channelsError.httpStatus).toBe(httpStatus);
+      return channelsError;
+    }
+    throw new Error(`expected ChannelsError(${code})`);
+  }
+
+  test("fetchChannels meldet Fehlerfamilien ohne Retry und ohne Secrets", async () => {
+    const empty = mockFetch(() => {
+      throw new Error("should not be called");
+    });
+    await expectChannelsError(
+      fetchChannels(
+        channelsBaseOptions({ session: "   ", fetchImpl: empty.fetchImpl }),
+      ),
+      "missing-session",
+    );
+    await expectChannelsError(
+      fetchChannels(
+        channelsBaseOptions({ secret: "bad\nvalue", fetchImpl: empty.fetchImpl }),
+      ),
+      "missing-session",
+    );
+    expect(empty.calls).toHaveLength(0);
+
+    const cases: Array<{
+      response: () => Response;
+      code: ChannelsErrorCode;
+      status?: number;
+    }> = [
+      {
+        response: () => new Response("slow down", { status: 429 }),
+        code: "rate-limited",
+        status: 429,
+      },
+      {
+        response: () => new Response("boom", { status: 503 }),
+        code: "server-error",
+        status: 503,
+      },
+      {
+        response: () => new Response("nope", { status: 403 }),
+        code: "http",
+        status: 403,
+      },
+      {
+        response: () =>
+          new Response(new Uint8Array(CHANNELS_MAX_RESPONSE_BYTES + 1), {
+            status: 200,
+          }),
+        code: "invalid-response",
+      },
+    ];
+    for (const entry of cases) {
+      const { fetchImpl, calls } = mockFetch(entry.response);
+      const error = await expectChannelsError(
+        fetchChannels(channelsBaseOptions({ fetchImpl })),
+        entry.code,
+        entry.status,
+      );
+      expect(calls).toHaveLength(1);
+      const text = `${error.message} ${error.stack ?? ""}`;
+      expect(text).not.toContain("sess-CHANNELS-SECRET");
+      expect(text).not.toContain("sec-CHANNELS-SECRET");
+    }
+
+    const network = mockFetch(() => {
+      throw new TypeError("connection refused");
+    });
+    await expectChannelsError(
+      fetchChannels(channelsBaseOptions({ fetchImpl: network.fetchImpl })),
+      "network",
+    );
+    expect(network.calls).toHaveLength(1);
+  });
+
+  test("fetchChannels bricht bei Timeout und externem Signal ab", async () => {
+    const pendingFetch = () =>
+      mockFetch(
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            if (init?.signal?.aborted) {
+              reject(new DOMException("Aborted", "AbortError"));
+              return;
+            }
+            init?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("Aborted", "AbortError")),
+            );
+          }),
+      );
+
+    const timeout = pendingFetch();
+    await expectChannelsError(
+      fetchChannels(
+        channelsBaseOptions({
+          fetchImpl: timeout.fetchImpl,
+          timeoutMs: 15,
+        }),
+      ),
+      "timeout",
+    );
+    expect(timeout.calls).toHaveLength(1);
+
+    const controller = new AbortController();
+    const aborted = pendingFetch();
+    const promise = fetchChannels(
+      channelsBaseOptions({
+        fetchImpl: aborted.fetchImpl,
+        signal: controller.signal,
+      }),
+    );
+    expect(aborted.calls).toHaveLength(1);
+    controller.abort();
+    await expectChannelsError(promise, "aborted");
   });
 });
 

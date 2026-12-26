@@ -4,7 +4,7 @@
 
 Terminal chat client for Spinchat (`spin.de` General, `spin.de` Erotic and `spinchat.com`), built with OpenTUI, SolidJS, TypeScript and Bun.
 
-Purely local TUI app for chat rooms, private conversations, user lists, moderation, smileys, profiles, themes and German/English. Version `1.1.0`.
+Purely local TUI app for chat rooms, private conversations, user lists, moderation, smileys, profiles, themes and German/English. Version `1.2.0`.
 
 > **Unofficial community project:** spinshell is an independent, unofficial third-party client and community project by xeno. It is not affiliated with, endorsed by, or connected to spin.de, Spin AG, or spinchat.com.
 
@@ -36,14 +36,14 @@ The Windows installer requires Inno Setup 6 (`winget install --id JRSoftware.Inn
 
 `SPOTIFY_CLIENT_ID` from the build environment (Bun also loads `.env`) is embedded into the binary as the author's client ID; without a value the build warns and `/np` remains unconfigured. The Spotify app requires the redirect URI `http://127.0.0.1:8888/callback` (overridable via `SPOTIFY_REDIRECT_URI`). At runtime, a set `SPOTIFY_CLIENT_ID` takes precedence over the embedded ID.
 
-- **Windows:** `spinshell-1.1.0-windows-x64-setup.exe` installs per user to `%LOCALAPPDATA%\Programs\spinshell` and adds `spinshell` to PATH.
+- **Windows:** `spinshell-1.2.0-windows-x64-setup.exe` installs per user to `%LOCALAPPDATA%\Programs\spinshell` and adds `spinshell` to PATH.
 - **Linux:** `./spinshell --install` (or `./install.sh`) copies the binary to `~/.local/bin/spinshell`.
 - Start: `spinshell` (log in via `/auth` and `/login`).
 
 ## Usage (excerpt)
 
 - `/auth` configure credentials, `/login` log in, `/settings` (also available on the start screen before login), `/help` show commands
-- `/join <room>`, `/msg <nick> [text]`, `/settings`, `/theme`, `/lang`, `/update`, `/quit`
+- `/join <room>`, `/channels` browse channels and join one, `/msg <nick> [text]`, `/settings`, `/theme`, `/lang`, `/update`, `/quit`
 - `/settings`: graphics protocol for images and GIFs selectable (Sixel, Kitty, iTerm2 – each without fallback to other protocols), text formatting (normal, bold, italic) for nicknames, chat, user list and input field, time column in chat messages toggleable, sidebar position (right or left) selectable (saved per profile); animated Spin.de smileys are played frame by frame
 - `/settings` → **Privacy**: conversation acceptance (all, no new, friends only, friends and channel), conversation limit, rejection notice and automatic join/leave, warning and away messages; the automatic away reply uses the Goofy placeholders (e.g. `@away@`) and is sent to incoming conversations while away is active
 - `Ctrl+P` command palette, `Ctrl+B` sidebar, `Esc` close overlay, `Ctrl+C` quit

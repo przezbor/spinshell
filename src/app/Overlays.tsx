@@ -27,6 +27,10 @@ import {
   type TranslationKey,
 } from "../i18n";
 import type {
+  Channel,
+  ChannelsErrorCode,
+} from "../spinchat/channels";
+import type {
   ChatClientContract,
   ChatState,
   ConnectionInfo,
@@ -2717,6 +2721,233 @@ export function BanListOverlay(props: BanListOverlayProps): JSX.Element {
       </scrollbox>
       <CloseHint
         text={t("banlist.hint")}
+        onClose={props.onClose}
+        marginTop={1}
+      />
+    </ModalFrame>
+  );
+}
+
+
+export interface ChannelsOverlayProps {
+  status: "loading" | "loaded" | "error";
+  channels: readonly Channel[];
+  errorCode: ChannelsErrorCode | "unknown" | null;
+  selectedIndex: number;
+  registerScroll?: ScrollRegister;
+  onActivate(index: number): void;
+  onClose(): void;
+}
+
+function channelsErrorKey(
+  code: ChannelsErrorCode | "unknown" | null,
+): TranslationKey {
+  switch (code) {
+    case "http":
+      return "channels.error.http";
+    case "rate-limited":
+      return "channels.error.rateLimited";
+    case "server-error":
+      return "channels.error.server";
+    case "timeout":
+      return "channels.error.timeout";
+    case "network":
+      return "channels.error.network";
+    case "invalid-response":
+      return "channels.error.invalidResponse";
+    case "missing-session":
+      return "channels.error.missingSession";
+    case "aborted":
+    case "unknown":
+    default:
+      return "channels.error.unknown";
+  }
+}
+
+export function ChannelsOverlay(props: ChannelsOverlayProps): JSX.Element {
+  const theme = useTheme();
+  const dims = useTerminalDimensions();
+  const cardWidth = () => Math.min(72, Math.max(32, dims().width - 6));
+  const cardHeight = () => Math.min(22, Math.max(10, dims().height - 6));
+  const [hoveredIndex, setHoveredIndex] = createSignal<number | null>(null);
+  let scrollRef: ScrollBoxRenderable | null = null;
+
+  const selectedIndex = () => {
+    const count = props.channels.length;
+    if (count === 0) return 0;
+    return Math.max(0, Math.min(props.selectedIndex, count - 1));
+  };
+
+  createEffect(() => {
+    if (props.status !== "loaded" || props.channels.length === 0) return;
+    const scroll = scrollRef;
+    if (!scroll || scroll.isDestroyed) return;
+    scroll.scrollChildIntoView(`channel-row-${selectedIndex()}`, {
+      align: "nearest",
+    });
+  });
+
+  const handleRowMouseDown = (
+    event: OpenTUIMouseEvent,
+    index: number,
+  ) => {
+    if (event.button !== LEFT_BUTTON) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (props.status !== "loaded") return;
+    props.onActivate(index);
+  };
+
+  const usersLabel = (channel: Channel) => {
+    if (channel.users < 0) return t("channels.usersFull");
+    return tPlural(channel.users, {
+      one: t("sidebar.usersCount.one"),
+      other: t("sidebar.usersCount.other"),
+    });
+  };
+
+  const hintText = () =>
+    props.status === "error"
+      ? t("channels.retryHint")
+      : t("channels.hint");
+
+  return (
+    <ModalFrame cardWidth={cardWidth()} cardHeight={cardHeight()}>
+      <text fg={theme.accent[300]} flexShrink={0}>
+        <b>{t("channels.title")}</b>
+      </text>
+      <text fg={theme.text.muted} wrapMode="word" flexShrink={0}>
+        {t("channels.subtitle")}
+      </text>
+      <scrollbox
+        ref={(el) => {
+          scrollRef = el ?? null;
+          props.registerScroll?.(el ?? null);
+        }}
+        flexGrow={1}
+        flexShrink={1}
+        minHeight={0}
+        width="100%"
+        marginTop={1}
+        verticalScrollbarOptions={scrollbarOptions(theme)}
+      >
+        <box
+          flexDirection="column"
+          width="100%"
+          paddingRight={1}
+          paddingBottom={1}
+        >
+          <Show when={props.status === "loading"}>
+            <text fg={theme.text.faint} wrapMode="word">
+              {t("channels.loading")}
+            </text>
+          </Show>
+          <Show when={props.status === "error"}>
+            <text fg={theme.status.error} wrapMode="word">
+              {t(channelsErrorKey(props.errorCode))}
+            </text>
+          </Show>
+          <Show when={props.status === "loaded"}>
+            <Show
+              when={props.channels.length > 0}
+              fallback={
+                <text fg={theme.text.faint} wrapMode="word">
+                  {t("channels.empty")}
+                </text>
+              }
+            >
+              <For each={props.channels}>
+                {(channel, index) => {
+                  const rowIndex = () => index();
+                  const selected = () => selectedIndex() === rowIndex();
+                  const hovered = () => hoveredIndex() === rowIndex();
+                  return (
+                    <box
+                      id={`channel-row-${rowIndex()}`}
+                      flexDirection="row"
+                      width="100%"
+                      height={1}
+                      flexShrink={0}
+                      backgroundColor={
+                        selected()
+                          ? theme.background.selected
+                          : hovered()
+                            ? theme.background.hovered
+                            : undefined
+                      }
+                      onMouseOver={() => setHoveredIndex(rowIndex())}
+                      onMouseOut={() =>
+                        setHoveredIndex((current) =>
+                          current === rowIndex() ? null : current,
+                        )
+                      }
+                      onMouseDown={(event) =>
+                        handleRowMouseDown(event, rowIndex())
+                      }
+                    >
+                      <text
+                        wrapMode="none"
+                        selectable={false}
+                        flexShrink={0}
+                        fg={
+                          selected() ? theme.accent[300] : theme.text.faint
+                        }
+                      >
+                        {selected() ? "› " : "  "}
+                      </text>
+                      <box flexGrow={1} minWidth={0}>
+                        <text
+                          wrapMode="none"
+                          truncate
+                          width="100%"
+                          selectable={false}
+                          fg={
+                            selected() || hovered()
+                              ? theme.text.base
+                              : theme.text.muted
+                          }
+                        >
+                          {channel.name}
+                        </text>
+                      </box>
+                      <Show when={channel.isGroup}>
+                        <text
+                          wrapMode="none"
+                          selectable={false}
+                          flexShrink={0}
+                          paddingLeft={1}
+                          fg={
+                            selected()
+                              ? theme.accent[300]
+                              : theme.text.faint
+                          }
+                        >
+                          {t("channels.group")}
+                        </text>
+                      </Show>
+                      <text
+                        wrapMode="none"
+                        selectable={false}
+                        flexShrink={0}
+                        paddingLeft={1}
+                        fg={
+                          selected()
+                            ? theme.text.base
+                            : theme.text.muted
+                        }
+                      >
+                        {usersLabel(channel)}
+                      </text>
+                    </box>
+                  );
+                }}
+              </For>
+            </Show>
+          </Show>
+        </box>
+      </scrollbox>
+      <CloseHint
+        text={hintText()}
         onClose={props.onClose}
         marginTop={1}
       />

@@ -54,8 +54,9 @@ export const MAX_ENTRIES_PER_VIEW = 500;
 
 function maskConsoleValue(value: string): string {
   const codePoints = Array.from(value);
-  if (codePoints.length <= 6) return "***";
-  return `${codePoints.slice(0, 3).join("")}***${codePoints.slice(-3).join("")}`;
+  if (codePoints.length <= 6) return "*".repeat(codePoints.length);
+  const stars = "*".repeat(codePoints.length - 6);
+  return `${codePoints.slice(0, 3).join("")}${stars}${codePoints.slice(-3).join("")}`;
 }
 
 const LOGIN_LOGOUT_REJOIN_WINDOW_MS = 5_000;

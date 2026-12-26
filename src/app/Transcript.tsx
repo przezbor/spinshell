@@ -595,7 +595,6 @@ function EntryView(props: {
           users: props.users,
           status,
           rights,
-          userColors: props.userColors,
         }),
       );
       hasNickParam = true;
@@ -670,7 +669,6 @@ function EntryView(props: {
       self: current.self,
       users: props.users,
       rights: current.rights,
-      userColors: props.userColors,
     });
   };
   const bracketColor = () => userBracketColor(theme, roomUser());

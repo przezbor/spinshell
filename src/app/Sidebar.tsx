@@ -25,12 +25,7 @@ import {
   type TextFormatting,
 } from "./settings";
 import { DialogProfile, type DialogProfileState } from "./DialogProfile";
-import {
-  userBracketColor,
-  userColorFor,
-  userNickColor,
-  type UserColors,
-} from "./userColors";
+import { userBracketColor, userNickColor } from "./userColors";
 
 export interface SidebarProps {
   state: ChatState;
@@ -45,7 +40,6 @@ export interface SidebarProps {
   onSelectDialog?(nick: string): void;
   onSelectUser?(nick: string): void;
   selectedUser?: string | null;
-  userColors?: UserColors;
   textFormatting?: TextFormatting;
 }
 
@@ -103,8 +97,7 @@ export function Sidebar(props: SidebarProps): JSX.Element {
   const clearHover = (key: string) =>
     setHoveredKey((current) => (current === key ? null : current));
 
-  const userColor = (user: RoomUserEntry) =>
-    userColorFor(props.userColors, user.nick) ?? userNickColor(theme, user);
+  const userColor = (user: RoomUserEntry) => userNickColor(theme, user);
 
   const userFormat = () =>
     textFormatStyle(props.textFormatting?.userList ?? "normal");
@@ -387,207 +380,209 @@ export function Sidebar(props: SidebarProps): JSX.Element {
         </box>
       </scrollbox>
 
-      <box
-        width="100%"
-        height={1}
-        flexShrink={0}
-        border={["top"]}
-        borderColor={theme.border.base}
-      />
+      <Show when={props.activeDialog || props.activeRoom}>
+        <box
+          width="100%"
+          height={1}
+          flexShrink={0}
+          border={["top"]}
+          borderColor={theme.border.base}
+        />
 
-      <Show
-        when={props.activeDialog}
-        fallback={
-          <box
-            flexDirection="column"
-            flexGrow={1}
-            minHeight={0}
-            width="100%"
-          >
-            <text
-              wrapMode="none"
-              truncate
-              fg={theme.text.muted}
-              flexShrink={0}
-              paddingLeft={1}
-              paddingRight={1}
-            >
-              <b>{t("sidebar.users")}</b>
-              <span style={{ fg: theme.text.faint }}>
-                {" · "}
-                {tPlural(users().length, {
-                  one: t("sidebar.usersCount.one"),
-                  other: t("sidebar.usersCount.other"),
-                })}
-              </span>
-            </text>
+        <Show
+          when={props.activeDialog}
+          fallback={
             <box
-              width="100%"
-              height={1}
-              flexShrink={0}
-              border={["top"]}
-              borderColor={theme.border.base}
-            />
-            <scrollbox
-              id="sidebar-users-scroll"
+              flexDirection="column"
               flexGrow={1}
-              flexShrink={1}
               minHeight={0}
               width="100%"
-              stickyScroll
-              stickyStart="top"
-              verticalScrollbarOptions={verticalScrollbarOptions()}
             >
-              <box
-                flexDirection="column"
-                width="100%"
+              <text
+                wrapMode="none"
+                truncate
+                fg={theme.text.muted}
+                flexShrink={0}
                 paddingLeft={1}
                 paddingRight={1}
-                paddingTop={1}
-                paddingBottom={1}
               >
-                <Show
-                  when={users().length > 0}
-                  fallback={
-                    <text fg={theme.text.faint} wrapMode="word">
-                      {t("sidebar.empty.users")}
-                    </text>
-                  }
+                <b>{t("sidebar.users")}</b>
+                <span style={{ fg: theme.text.faint }}>
+                  {" · "}
+                  {tPlural(users().length, {
+                    one: t("sidebar.usersCount.one"),
+                    other: t("sidebar.usersCount.other"),
+                  })}
+                </span>
+              </text>
+              <box
+                width="100%"
+                height={1}
+                flexShrink={0}
+                border={["top"]}
+                borderColor={theme.border.base}
+              />
+              <scrollbox
+                id="sidebar-users-scroll"
+                flexGrow={1}
+                flexShrink={1}
+                minHeight={0}
+                width="100%"
+                stickyScroll
+                stickyStart="top"
+                verticalScrollbarOptions={verticalScrollbarOptions()}
+              >
+                <box
+                  flexDirection="column"
+                  width="100%"
+                  paddingLeft={1}
+                  paddingRight={1}
+                  paddingTop={1}
+                  paddingBottom={1}
                 >
-                  <For each={users()}>
-                    {(user) => {
-                      const hoverKey = () => `user:${user.nick.toLowerCase()}`;
-                      const selected = () =>
-                        props.selectedUser?.toLowerCase() ===
-                        user.nick.toLowerCase();
-                      return (
-                        <box
-                          flexDirection="row"
-                          width="100%"
-                          height={1}
-                          backgroundColor={
-                            selected()
-                              ? theme.background.selected
-                              : hoverBackground(hoverKey())
-                          }
-                          onMouseOver={() => setHoveredKey(hoverKey())}
-                          onMouseOut={() => clearHover(hoverKey())}
-                          onMouseDown={(event) =>
-                            handleRowMouseDown(event, () =>
-                              props.onSelectUser?.(user.nick),
-                            )
-                          }
-                        >
-                          <text wrapMode="none" truncate width="100%" selectable={false} fg={theme.text.base}>
-                            <span
-                              style={{
-                                fg: isAway(user)
-                                  ? theme.status.info
-                                  : theme.text.faint,
-                              }}
-                            >
-                              {isAway(user) ? AWAY_MARKER : "   "}
-                            </span>
-                            <span
-                              style={{
-                                fg: userBracketColor(theme, user),
-                                ...userFormat(),
-                              }}
-                            >
-                              {"<"}
-                            </span>
-                            <span
-                              style={{
-                                fg: userColor(user),
-                                strikethrough: isMuted(user.rights),
-                                ...userFormat(),
-                              }}
-                            >
-                              {user.nick}
-                            </span>
-                            <span
-                              style={{
-                                fg: userBracketColor(theme, user),
-                                ...userFormat(),
-                              }}
-                            >
-                              {">"}
-                            </span>
-                            <Show when={isSelf(user.nick)}>
-                              <span style={{ fg: theme.text.faint }}>
-                                {" "}
-                                ({t("sidebar.you")})
+                  <Show
+                    when={users().length > 0}
+                    fallback={
+                      <text fg={theme.text.faint} wrapMode="word">
+                        {t("sidebar.empty.users")}
+                      </text>
+                    }
+                  >
+                    <For each={users()}>
+                      {(user) => {
+                        const hoverKey = () => `user:${user.nick.toLowerCase()}`;
+                        const selected = () =>
+                          props.selectedUser?.toLowerCase() ===
+                          user.nick.toLowerCase();
+                        return (
+                          <box
+                            flexDirection="row"
+                            width="100%"
+                            height={1}
+                            backgroundColor={
+                              selected()
+                                ? theme.background.selected
+                                : hoverBackground(hoverKey())
+                            }
+                            onMouseOver={() => setHoveredKey(hoverKey())}
+                            onMouseOut={() => clearHover(hoverKey())}
+                            onMouseDown={(event) =>
+                              handleRowMouseDown(event, () =>
+                                props.onSelectUser?.(user.nick),
+                              )
+                            }
+                          >
+                            <text wrapMode="none" truncate width="100%" selectable={false} fg={theme.text.base}>
+                              <span
+                                style={{
+                                  fg: isAway(user)
+                                    ? theme.status.info
+                                    : theme.text.faint,
+                                }}
+                              >
+                                {isAway(user) ? AWAY_MARKER : "   "}
                               </span>
-                            </Show>
-                          </text>
-                        </box>
-                      );
-                    }}
-                  </For>
-                </Show>
-              </box>
-            </scrollbox>
-          </box>
-        }
-      >
-        {(dialog) => (
-          <box
-            flexDirection="column"
-            flexGrow={1}
-            minHeight={0}
-            width="100%"
-          >
-            <text
-              wrapMode="none"
-              truncate
-              fg={theme.text.muted}
-              flexShrink={0}
-              paddingLeft={1}
-              paddingRight={1}
-            >
-              <b>{t("dialog.profile.heading")}</b>
-              <span style={{ fg: theme.text.faint }}>
-                {" · @"}
-                {dialog().nick}
-              </span>
-            </text>
+                              <span
+                                style={{
+                                  fg: userBracketColor(theme, user),
+                                  ...userFormat(),
+                                }}
+                              >
+                                {"<"}
+                              </span>
+                              <span
+                                style={{
+                                  fg: userColor(user),
+                                  strikethrough: isMuted(user.rights),
+                                  ...userFormat(),
+                                }}
+                              >
+                                {user.nick}
+                              </span>
+                              <span
+                                style={{
+                                  fg: userBracketColor(theme, user),
+                                  ...userFormat(),
+                                }}
+                              >
+                                {">"}
+                              </span>
+                              <Show when={isSelf(user.nick)}>
+                                <span style={{ fg: theme.text.faint }}>
+                                  {" "}
+                                  ({t("sidebar.you")})
+                                </span>
+                              </Show>
+                            </text>
+                          </box>
+                        );
+                      }}
+                    </For>
+                  </Show>
+                </box>
+              </scrollbox>
+            </box>
+          }
+        >
+          {(dialog) => (
             <box
-              width="100%"
-              height={1}
-              flexShrink={0}
-              border={["top"]}
-              borderColor={theme.border.base}
-            />
-            <scrollbox
-              id="sidebar-profile-scroll"
-              ref={(element) => setProfileScroll(element ?? null)}
+              flexDirection="column"
               flexGrow={1}
-              flexShrink={1}
               minHeight={0}
               width="100%"
-              stickyScroll
-              stickyStart="top"
-              verticalScrollbarOptions={verticalScrollbarOptions()}
             >
-              <box
-                flexDirection="column"
-                width="100%"
+              <text
+                wrapMode="none"
+                truncate
+                fg={theme.text.muted}
+                flexShrink={0}
                 paddingLeft={1}
                 paddingRight={1}
-                paddingTop={1}
-                paddingBottom={1}
               >
-                <DialogProfile
-                  state={props.dialogProfile}
-                  width={sectionTextWidth()}
-                  viewport={profileScroll()}
-                  imageEvents={props.imageEvents}
-                  imageProtocol={props.imageProtocol}
-                />
-              </box>
-            </scrollbox>
-          </box>
-        )}
+                <b>{t("dialog.profile.heading")}</b>
+                <span style={{ fg: theme.text.faint }}>
+                  {" · @"}
+                  {dialog().nick}
+                </span>
+              </text>
+              <box
+                width="100%"
+                height={1}
+                flexShrink={0}
+                border={["top"]}
+                borderColor={theme.border.base}
+              />
+              <scrollbox
+                id="sidebar-profile-scroll"
+                ref={(element) => setProfileScroll(element ?? null)}
+                flexGrow={1}
+                flexShrink={1}
+                minHeight={0}
+                width="100%"
+                stickyScroll
+                stickyStart="top"
+                verticalScrollbarOptions={verticalScrollbarOptions()}
+              >
+                <box
+                  flexDirection="column"
+                  width="100%"
+                  paddingLeft={1}
+                  paddingRight={1}
+                  paddingTop={1}
+                  paddingBottom={1}
+                >
+                  <DialogProfile
+                    state={props.dialogProfile}
+                    width={sectionTextWidth()}
+                    viewport={profileScroll()}
+                    imageEvents={props.imageEvents}
+                    imageProtocol={props.imageProtocol}
+                  />
+                </box>
+              </scrollbox>
+            </box>
+          )}
+        </Show>
       </Show>
     </box>
   );

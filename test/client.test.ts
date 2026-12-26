@@ -679,8 +679,8 @@ describe("ChatClient – Abwesenheit und Begrenzung", () => {
     const serialized = JSON.stringify(entries);
     expect(entries.map((entry) => entry.key)).toContain("console.log.sessionId");
     expect(entries.map((entry) => entry.key)).toContain("console.log.secret");
-    expect(serialized).toContain("tes***789");
-    expect(serialized).toContain("012***def");
+    expect(serialized).toContain(`tes${"*".repeat(20)}789`);
+    expect(serialized).toContain(`012${"*".repeat(26)}def`);
     expect(serialized).not.toContain(TEST_SESSION.session);
     expect(serialized).not.toContain(TEST_SESSION.secret);
     expect(serialized).not.toContain("geheim");
@@ -994,6 +994,7 @@ const EXPECTED_COMMANDS = [
   "clear",
   "join",
   "leave",
+  "channels",
   "msg",
   "close",
   "op",
@@ -1179,6 +1180,7 @@ describe("Slash-Befehle – Registry und Parser", () => {
     expect(filterCommands("")).toBe(SLASH_COMMANDS);
     expect(filterCommands("JOIN").map((command) => command.name)).toEqual([
       "join",
+      "channels",
     ]);
     expect(
       filterCommands("operator").map((command) => command.name),
@@ -1199,7 +1201,7 @@ describe("Slash-Befehle – Registry und Parser", () => {
     });
     expect(
       suggestCommands("/jo")?.commands.map((command) => command.name),
-    ).toEqual(["join"]);
+    ).toEqual(["join", "channels"]);
     expect(
       suggestCommands("/auth", HOME_COMMANDS)?.commands.map(
         (command) => command.name,
@@ -1521,10 +1523,12 @@ describe("executeCommand – Anwendung", () => {
     expect(h.run("/session")).toBe(true);
     expect(h.run("/help")).toBe(true);
     expect(h.run("/settings")).toBe(true);
+    expect(h.run("/channels")).toBe(true);
     expect(h.overlays).toEqual([
       { kind: "session" },
       { kind: "help" },
       { kind: "settings" },
+      { kind: "channels" },
     ]);
 
     expect(h.run("/np")).toBe(true);

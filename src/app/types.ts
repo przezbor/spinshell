@@ -42,6 +42,7 @@ export type OverlayState =
   | { kind: "banlist"; room: string }
   | { kind: "topic"; room: string }
   | { kind: "user-menu"; room: string; nick: string }
-  | { kind: "user-color"; room: string; nick: string };
+  | { kind: "user-color"; room: string; nick: string }
+  | { kind: "channels" };
 
 export type ScrollRegister = (el: { scrollBy: (delta: number | { x: number; y: number }, unit?: "absolute" | "viewport" | "content" | "step") => void; scrollTo: (position: number | { x: number; y: number }) => void } | null) => void;

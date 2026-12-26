@@ -85,15 +85,12 @@ export interface NickColorContext {
   users?: readonly RoomUserEntry[];
   status?: string;
   rights?: number;
-  userColors?: UserColors;
 }
 
 export function resolveNickColor(
   theme: Theme,
   context: NickColorContext,
 ): string {
-  const assigned = userColorFor(context.userColors, context.nick);
-  if (assigned) return assigned;
   if (context.users === undefined) {
     return context.self ? theme.chat.nickSelf : theme.chat.nickDialog;
   }

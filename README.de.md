@@ -4,7 +4,7 @@
 
 Terminal-Chat-Client für Spinchat (`spin.de` Allgemein, `spin.de` Erotik und `spinchat.com`), gebaut mit OpenTUI, SolidJS, TypeScript und Bun.
 
-Rein lokale TUI-App für Chaträume, private Dialoge, Nutzerlisten, Moderation, Smileys, Profile, Themes und Deutsch/Englisch. Version `1.1.0`.
+Rein lokale TUI-App für Chaträume, private Dialoge, Nutzerlisten, Moderation, Smileys, Profile, Themes und Deutsch/Englisch. Version `1.2.0`.
 
 > **Inoffizielles Community-Projekt:** spinshell ist ein unabhängiger, inoffizieller Third-Party-Client und ein Community-Projekt von xeno. Es steht in keiner Verbindung zu spin.de, der Spin AG oder spinchat.com.
 
@@ -36,14 +36,14 @@ Für den Windows-Installer wird Inno Setup 6 benötigt (`winget install --id JRS
 
 `SPOTIFY_CLIENT_ID` aus der Build-Umgebung (Bun lädt auch `.env`) wird als Client-ID des Autors in das Binary eingebettet; ohne Wert warnt der Build und `/np` bleibt unkonfiguriert. Die Spotify-App braucht die Redirect-URI `http://127.0.0.1:8888/callback` (per `SPOTIFY_REDIRECT_URI` überschreibbar). Zur Laufzeit hat eine gesetzte `SPOTIFY_CLIENT_ID` Vorrang vor der eingebetteten ID.
 
-- **Windows:** `spinshell-1.1.0-windows-x64-setup.exe` installiert pro Benutzer nach `%LOCALAPPDATA%\Programs\spinshell` und trägt `spinshell` in den PATH ein.
+- **Windows:** `spinshell-1.2.0-windows-x64-setup.exe` installiert pro Benutzer nach `%LOCALAPPDATA%\Programs\spinshell` und trägt `spinshell` in den PATH ein.
 - **Linux:** `./spinshell --install` (oder `./install.sh`) kopiert das Binary nach `~/.local/bin/spinshell`.
 - Start: `spinshell` (Anmeldung über `/auth` und `/login`).
 
 ## Bedienung (Auszug)
 
 - `/auth` Zugangsdaten einrichten, `/login` anmelden, `/settings` (auch vor der Anmeldung auf dem Start-Screen), `/help` Befehle anzeigen
-- `/join <raum>`, `/msg <nick> [text]`, `/settings`, `/theme`, `/lang`, `/update`, `/quit`
+- `/join <raum>`, `/channels` Kanaele durchsuchen und beitreten, `/msg <nick> [text]`, `/settings`, `/theme`, `/lang`, `/update`, `/quit`
 - `/settings`: Grafikprotokoll für Bilder und GIFs wählbar (Sixel, Kitty, iTerm2 – jeweils ohne Fallback auf andere Protokolle), Textformatierung (normal, fett, kursiv) für Nicknamen, Chat, Benutzerliste und Eingabefeld, Zeitspalte in Chat-Nachrichten ein-/ausblendbar (pro Profil gespeichert); animierte Spin.de-Smileys werden frame-weise abgespielt
 - `/settings` → **Privacy**: Dialogannahme (alle, keine neuen, nur Freunde, Freunde und Channel), Dialoglimit, Ablehnungshinweis sowie automatische Join-/Leave-, Warn- und Abwesenheitsnachrichten; die automatische Abwesenheitsantwort nutzt die Goofy-Platzhalter (z. B. `@away@`) und wird bei aktiver Abwesenheit auf eingehende Dialoge gesendet
 - `Ctrl+P` Command-Palette, `Ctrl+B` Sidebar, `Esc` Overlay schließen, `Ctrl+C` beenden

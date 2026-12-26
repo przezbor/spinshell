@@ -17,6 +17,7 @@ import {
   type ChatClientContract,
   type ChatClientOptions,
 } from "../spinchat/chat/client";
+import type { ChannelsLoader } from "../spinchat/channels";
 import {
   login as defaultLogin,
   type LoginOptions,
@@ -121,6 +122,7 @@ export interface AppProps {
   registerQuitHandler?: (quit: () => void) => () => void;
   terminalBackground?: TerminalBackgroundController;
   userInfoLoader?: UserInfoLoader;
+  channelsLoader?: ChannelsLoader;
   smileyImageLoader?: SmileyImageLoader;
   embedPreviewLoader?: EmbedPreviewLoader;
   embedArtworkLoader?: EmbedArtworkLoader;
@@ -1186,6 +1188,7 @@ function AppContent(props: AppContentProps): JSX.Element {
           onLoggedInMsChange={props.onLoggedInMsChange}
           onLocaleChange={props.onLocaleChange}
           userInfoLoader={props.userInfoLoader}
+          channelsLoader={props.channelsLoader}
           smileyImageLoader={props.smileyImageLoader}
           embedPreviewLoader={props.embedPreviewLoader}
           embedArtworkLoader={props.embedArtworkLoader}

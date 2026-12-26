@@ -33,4 +33,6 @@ export const PATHS = {
   smilies: reveal("EExLXktWXBBMUlZTVlpMEA=="),
   profile: reveal("EFdPEA=="),
   spinpoints: reveal("EExPVlFPUFZRS0wQ"),
+  chatRoot: reveal("EFxXXksQ"),
+  chatIndex: reveal("EFxXXksQVlFbWkc="),
 } as const;

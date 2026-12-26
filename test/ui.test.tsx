@@ -64,6 +64,11 @@ import {
   type UpdateService,
 } from "../src/update";
 import type { UserInfo, UserInfoLoader } from "../src/spinchat/userinfo";
+import type {
+  Channel,
+  ChannelsLoader,
+  ChannelsOptions,
+} from "../src/spinchat/channels";
 import { createHarness, TEST_SESSION } from "./helpers";
 import {
   compact,
@@ -83,6 +88,8 @@ type Setup = Awaited<ReturnType<typeof testRender>>;
 
 const pendingUserInfoLoader: UserInfoLoader = () =>
   new Promise<UserInfo>(() => {});
+const pendingChannelsLoader: ChannelsLoader = () =>
+  new Promise<Channel[]>(() => {});
 const pendingSmileyImageLoader: SmileyImageLoader = () =>
   new Promise<Uint8Array>(() => {});
 const pendingEmbedPreviewLoader: EmbedPreviewLoader = () => new Promise(() => {});
@@ -1312,6 +1319,7 @@ interface RenderChatOptions {
   updateService?: UpdateService | null;
   terminalBackground?: TerminalBackgroundController;
   nowPlayingService?: SpotifyNowPlayingService;
+  channelsLoader?: ChannelsLoader;
   onDetach?: () => void;
   onShutdownBackend?: () => void | Promise<void>;
 }
@@ -1360,6 +1368,7 @@ async function renderChat(options: RenderChatOptions = {}) {
         }
         terminalBackground={options.terminalBackground}
         userInfoLoader={pendingUserInfoLoader}
+        channelsLoader={options.channelsLoader ?? pendingChannelsLoader}
         smileyImageLoader={pendingSmileyImageLoader}
         embedPreviewLoader={pendingEmbedPreviewLoader}
         embedArtworkLoader={pendingEmbedArtworkLoader}
@@ -1745,6 +1754,8 @@ describe("Console", () => {
       expect(
         frameHas(frame, "Retrieving session ID from www.spin.de"),
       ).toBe(true);
+      expect(frameHas(frame, en["sidebar.users"])).toBe(false);
+      expect(frameHas(frame, en["sidebar.empty.users"])).toBe(false);
     } finally {
       await h.setup.dispose();
     }
@@ -1911,7 +1922,7 @@ describe("Sidebar & Benutzermenü", () => {
     }
   });
 
-  test("Farbe zuweisen färbt Nick und Nachrichten, persistiert und setzt zurück", async () => {
+  test("Farbe zuweisen färbt Nachrichten statt Nicks, persistiert und setzt zurück", async () => {
     const h = await renderChat({ width: 140, height: 36 });
     try {
       h.transport.roomUsers("lobby", [
@@ -1946,8 +1957,9 @@ describe("Sidebar & Benutzermenü", () => {
       });
       expect(frameHas(h.frame(), `Assigned ${chosen} to Alice.`)).toBe(true);
       expect(frameHas(h.frame(), "Choose a color for Alice.")).toBe(false);
+      const nickDefault = RGBA.fromHex(opencodeDark.chat.nick);
       for (const fg of exactSpanForegrounds(h.spans(), "Alice")) {
-        expect(fg.equals(chosenRgba)).toBe(true);
+        expect(fg.equals(nickDefault)).toBe(true);
       }
       for (const fg of exactSpanForegrounds(h.spans(), "hi there")) {
         expect(fg.equals(chosenRgba)).toBe(true);
@@ -2113,6 +2125,65 @@ describe("Overlays & Befehle", () => {
       await h.setup.mockMouse.click(sessionHint.x, sessionHint.y, 0);
       await h.settle();
       expect(boxHas(h.frame(), "Session details")).toBe(false);
+    } finally {
+      await h.setup.dispose();
+    }
+  });
+
+  test("/channels lädt Kanäle, wählt per Pfeiltaste und betritt den JoinCode", async () => {
+    const loaderCalls: ChannelsOptions[] = [];
+    let resolveChannels: ((list: Channel[]) => void) | null = null;
+    const h = await renderChat({
+      channelsLoader: (options) => {
+        loaderCalls.push(options);
+        return new Promise<Channel[]>((resolve) => {
+          resolveChannels = resolve;
+        });
+      },
+    });
+    try {
+      await h.submit("/channels");
+      expect(loaderCalls).toHaveLength(1);
+      expect(loaderCalls[0]!.session).toBe(TEST_SESSION.session);
+      expect(loaderCalls[0]!.secret).toBe(TEST_SESSION.secret);
+      expect(frameHas(h.frame(), en["channels.loading"])).toBe(true);
+
+      resolveChannels!([
+        {
+          name: "Chat Lounge",
+          joinCode: "JoinLounge",
+          infoCode: "InfoLounge",
+          users: 12,
+          isGroup: false,
+          category: "0",
+        },
+        {
+          name: "Sternenmeer",
+          joinCode: "JoinGroup",
+          infoCode: null,
+          users: -1,
+          isGroup: true,
+          category: "0",
+        },
+      ]);
+      await h.settle();
+      await h.settle();
+      const listFrame = h.frame();
+      expect(frameHas(listFrame, "Chat Lounge")).toBe(true);
+      expect(frameHas(listFrame, "Sternenmeer")).toBe(true);
+      expect(frameHas(listFrame, "12")).toBe(true);
+      expect(frameHas(listFrame, en["channels.group"])).toBe(true);
+      expect(frameHas(listFrame, en["channels.usersFull"])).toBe(true);
+
+      h.setup.mockInput.pressArrow("down");
+      await h.settle();
+      h.setup.mockInput.pressEnter();
+      await h.settle();
+
+      expect(h.transport.sent).toEqual(["cJoinGroup"]);
+      const frame = h.frame();
+      expect(frameHas(frame, "Joining room Sternenmeer")).toBe(true);
+      expect(frameHas(frame, en["channels.subtitle"])).toBe(false);
     } finally {
       await h.setup.dispose();
     }

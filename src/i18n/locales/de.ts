@@ -291,6 +291,7 @@ export const de: Locale = {
   "command.update.desc": "Nach Updates suchen und installieren",
   "command.join.desc": "Raum betreten (oder dorthin wechseln)",
   "command.leave.desc": "Aktuellen Raum verlassen",
+  "command.channels.desc": "Kanaele durchsuchen und einem Raum beitreten",
   "command.msg.desc": "Privaten Dialog oeffnen",
   "command.close.desc": "Aktuellen Dialog oder Raum schliessen",
   "command.me.desc": "Emote in den aktuellen Raum oder Dialog senden",
@@ -739,6 +740,29 @@ export const de: Locale = {
   "banlist.room": "Raum: {room}",
   "banlist.empty": "Keine gebannten Benutzer in diesem Raum.",
   "banlist.hint": "Esc: schliessen",
+
+  "channels.title": "Kanaele",
+  "channels.subtitle": "Kanal waehlen und mit Enter beitreten.",
+  "channels.loading": "Kanaele werden geladen…",
+  "channels.empty": "Keine Kanaele verfuegbar.",
+  "channels.group": "Gruppe",
+  "channels.usersFull": "Voll",
+  "channels.hint": "Hoch/Runter: waehlen · Enter: beitreten · Esc: schliessen",
+  "channels.retryHint": "Enter: erneut versuchen · Esc: schliessen",
+  "channels.joinFailed": "Beitritt zu {channel} fehlgeschlagen.",
+  "channels.error.http": "Kanalabfrage fehlgeschlagen (HTTP-Fehler).",
+  "channels.error.rateLimited":
+    "Kanalabfrage wurde gedrosselt. Bitte spaeter erneut versuchen.",
+  "channels.error.server":
+    "Serverfehler bei der Kanalabfrage. Bitte spaeter erneut versuchen.",
+  "channels.error.timeout": "Zeitueberschreitung bei der Kanalabfrage.",
+  "channels.error.network":
+    "Kanalabfrage fehlgeschlagen (Netzwerkfehler).",
+  "channels.error.invalidResponse":
+    "Ungueltige Antwort der Kanal-API.",
+  "channels.error.missingSession":
+    "Nicht angemeldet. Bitte erneut einloggen, um Kanaele zu laden.",
+  "channels.error.unknown": "Kanaele konnten nicht geladen werden.",
 
   "theme.dark": "Dunkel",
   "theme.light": "Hell",

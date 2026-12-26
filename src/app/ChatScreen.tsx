@@ -36,6 +36,13 @@ import {
   type UserInfoLoader,
 } from "../spinchat/userinfo";
 import {
+  ChannelsError,
+  fetchChannels,
+  type Channel,
+  type ChannelsErrorCode,
+  type ChannelsLoader,
+} from "../spinchat/channels";
+import {
   COLOR_PALETTE_COLUMNS,
   TRANSPARENT_COLOR,
   colorPalette,
@@ -74,6 +81,7 @@ import {
 } from "./connection";
 import {
   BanListOverlay,
+  ChannelsOverlay,
   ConnectionErrorOverlay,
   HelpOverlay,
   OverlayHost,
@@ -189,6 +197,7 @@ export interface ChatScreenProps {
   onLoggedInMsChange?(totalMs: number): void;
   onLocaleChange?(code: LocaleCode): LocaleCode;
   userInfoLoader?: UserInfoLoader;
+  channelsLoader?: ChannelsLoader;
   smileyImageLoader?: SmileyImageLoader;
   embedPreviewLoader?: EmbedPreviewLoader;
   embedArtworkLoader?: EmbedArtworkLoader;
@@ -317,6 +326,14 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
   const [dialogProfiles, setDialogProfiles] = createSignal<
     ReadonlyMap<string, DialogProfileState>
   >(new Map());
+  const [channels, setChannels] = createSignal<readonly Channel[]>([]);
+  const [channelsStatus, setChannelsStatus] = createSignal<
+    "loading" | "loaded" | "error"
+  >("loading");
+  const [channelsError, setChannelsError] = createSignal<
+    ChannelsErrorCode | "unknown" | null
+  >(null);
+  const [channelsIndex, setChannelsIndex] = createSignal(0);
 
   const changeLocale = (code: LocaleCode): LocaleCode =>
     props.onLocaleChange ? props.onLocaleChange(code) : setLocale(code);
@@ -362,6 +379,9 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
   let historyDraft = "";
   const dialogProfileCache = new Map<string, DialogProfileState>();
   const dialogProfileControllers = new Map<string, AbortController>();
+  let channelsRun = 0;
+  let channelsAbort: AbortController | null = null;
+  let channelsCache: readonly Channel[] | null = null;
 
 
   onMount(() => {
@@ -409,6 +429,9 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
       controller.abort();
     }
     dialogProfileControllers.clear();
+    channelsRun += 1;
+    channelsAbort?.abort();
+    channelsAbort = null;
     clearFeedbackTimer();
     if (clockTimer !== undefined) {
       clearInterval(clockTimer);
@@ -789,11 +812,111 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
     overlayScrollRef = el;
   };
 
+  const abortChannelsLoad = () => {
+    channelsRun += 1;
+    channelsAbort?.abort();
+    channelsAbort = null;
+  };
+
+  const loadChannels = () => {
+    abortChannelsLoad();
+    const runId = channelsRun;
+    const controller = new AbortController();
+    channelsAbort = controller;
+    setChannels([]);
+    setChannelsStatus("loading");
+    setChannelsError(null);
+    setChannelsIndex(0);
+
+    let details: ReturnType<ChatClientContract["getSessionDetails"]>;
+    let target: ReturnType<ChatClientContract["getTarget"]>;
+    try {
+      details = props.client.getSessionDetails();
+      target = props.client.getTarget();
+    } catch {
+      if (unmounted || runId !== channelsRun) return;
+      channelsAbort = null;
+      setChannelsStatus("error");
+      setChannelsError("unknown");
+      return;
+    }
+    const loader = props.channelsLoader ?? fetchChannels;
+    void (async () => {
+      try {
+        const loaded = await loader({
+          target,
+          session: details.session,
+          secret: details.secret,
+          signal: controller.signal,
+        });
+        if (unmounted || runId !== channelsRun || controller.signal.aborted) {
+          return;
+        }
+        channelsCache = loaded;
+        setChannels(loaded);
+        setChannelsIndex((index) =>
+          loaded.length === 0 ? 0 : Math.max(0, Math.min(index, loaded.length - 1)),
+        );
+        setChannelsError(null);
+        setChannelsStatus("loaded");
+      } catch (error) {
+        if (unmounted || runId !== channelsRun || controller.signal.aborted) {
+          return;
+        }
+        const code: ChannelsErrorCode | "unknown" =
+          error instanceof ChannelsError && error.code !== "aborted"
+            ? error.code
+            : "unknown";
+        setChannelsStatus("error");
+        setChannelsError(code);
+      } finally {
+        if (channelsAbort === controller) channelsAbort = null;
+      }
+    })();
+  };
+
+  const activateChannel = (index: number) => {
+    const current = overlay();
+    if (current?.kind !== "channels" || channelsStatus() !== "loaded") return;
+    const list = channels();
+    if (list.length === 0) return;
+    const channel = list[Math.max(0, Math.min(index, list.length - 1))];
+    if (!channel) return;
+    if (!props.client.joinRoom(channel.joinCode || channel.name)) {
+      setFeedback({
+        key: "channels.joinFailed",
+        params: { channel: channel.name },
+        tone: "error",
+      });
+      return;
+    }
+    closeOverlay();
+    setFeedback({
+      key: "command.roomJoined",
+      params: { room: channel.name },
+      tone: "success",
+    });
+  };
+
   const openOverlay = (next: OverlayState) => {
     overlayScrollRef = null;
     nickCompletionSession = null;
     setSuggestionsDismissed(true);
     setSuggestionIndex(0);
+    if (next.kind !== "channels") {
+      abortChannelsLoad();
+    }
+    if (next.kind === "channels") {
+      setChannelsIndex(0);
+      setChannelsError(null);
+      if (channelsCache) {
+        abortChannelsLoad();
+        setChannels(channelsCache);
+        setChannelsStatus("loaded");
+      } else {
+        loadChannels();
+      }
+    }
     if (next.kind === "palette") {
       setPaletteQuery("");
       setPaletteIndex(0);
@@ -819,6 +942,7 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
 
   const closeOverlay = () => {
     overlayScrollRef = null;
+    if (overlay()?.kind === "channels") abortChannelsLoad();
     settingsController.close();
     setOverlay(null);
     if (composerFocused()) composerInput?.focus();
@@ -1531,6 +1655,35 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
         return;
       }
 
+      if (currentOverlay.kind === "channels") {
+        if (key.name === "up" || key.name === "down") {
+          key.preventDefault();
+          const list = channels();
+          const count = list.length;
+          if (channelsStatus() === "loaded" && count > 0) {
+            const current = Math.max(
+              0,
+              Math.min(channelsIndex(), count - 1),
+            );
+            const next =
+              key.name === "up"
+                ? (current - 1 + count) % count
+                : (current + 1) % count;
+            setChannelsIndex(next);
+          }
+          return;
+        }
+        if (isEnterKey(key)) {
+          key.preventDefault();
+          if (channelsStatus() === "error") {
+            loadChannels();
+          } else if (channelsStatus() === "loaded") {
+            activateChannel(channelsIndex());
+          }
+          return;
+        }
+      }
+
       if (key.name === "pageup") {
         key.preventDefault();
         scrollOverlayBy(-1, "viewport");
@@ -1660,7 +1813,6 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
           handleSidebarSelect(() => openUserMenu(nick))
         }
         selectedUser={selectedSidebarUser()}
-        userColors={userColors()}
         textFormatting={textFormatting()}
       />
     </box>
@@ -2105,6 +2257,20 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
             selectedIndex={paletteIndex()}
             onQueryChange={handlePaletteQueryChange}
             onActivate={(index) => selectPaletteCommand(index)}
+            onClose={closeOverlay}
+          />
+        </Show>
+        <Show when={overlay()?.kind === "channels"}>
+          <ChannelsOverlay
+            status={channelsStatus()}
+            channels={channels()}
+            errorCode={channelsError()}
+            selectedIndex={channelsIndex()}
+            registerScroll={registerOverlayScroll}
+            onActivate={(index) => {
+              setChannelsIndex(index);
+              activateChannel(index);
+            }}
             onClose={closeOverlay}
           />
         </Show>

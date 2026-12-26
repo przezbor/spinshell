@@ -57,6 +57,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "clear", group: "chat", descKey: "command.clear.desc" },
   { name: "join", args: "<room>", group: "rooms", descKey: "command.join.desc" },
   { name: "leave", args: "[room]", group: "rooms", descKey: "command.leave.desc" },
+  { name: "channels", group: "rooms", descKey: "command.channels.desc" },
   { name: "msg", args: "<nick> [message]", group: "dialogs", descKey: "command.msg.desc" },
   { name: "close", args: "[nick|room]", group: "dialogs", descKey: "command.close.desc" },
   { name: "op", args: "<nick>", group: "moderation", descKey: "command.op.desc" },
@@ -318,6 +319,12 @@ export function executeCommand(input: string, ctx: CommandContext): boolean {
         return true;
       }
       success("command.roomLeft", { room: room.name });
+      return true;
+    }
+
+    case "channels": {
+      ctx.openOverlay({ kind: "channels" });
+      ctx.setFeedback(null);
       return true;
     }
 
