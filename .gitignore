@@ -11,6 +11,9 @@ build/
 .env.*
 !.env.example
 
+# website-spezifische dateien
+web/
+
 # lokale temporaere/debug-artefakte
 tmp/
 
