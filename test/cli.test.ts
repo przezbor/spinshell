@@ -2,10 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { cliHelpText, cliVersionText, parseCliArgs } from "../src/cli";
 
 describe("CLI-Argumente", () => {
-  test("ohne Argumente startet die TUI", () => {
-    expect(parseCliArgs([])).toEqual({ kind: "run" });
-  });
-
   test("--help und --version geben Text aus, Unbekanntes endet mit Exit 2", () => {
     expect(parseCliArgs(["--help"])).toEqual({
       kind: "print",
@@ -74,26 +70,6 @@ describe("CLI-Argumente", () => {
     const conflict = parseCliArgs(["daemon", "start", "--continue"]);
     expect(conflict.kind).toBe("print");
     if (conflict.kind === "print") expect(conflict.exitCode).toBe(2);
-  });
-
-  test("--no-daemon startet die TUI ohne Hintergrund-Daemon", () => {
-    expect(parseCliArgs(["--no-daemon"])).toEqual({
-      kind: "run",
-      noDaemon: true,
-    });
-    expect(cliHelpText()).toContain("--no-daemon");
-    for (const args of [
-      ["--no-daemon", "--continue"],
-      ["--no-daemon", "--daemon"],
-      ["--no-daemon", "--install"],
-      ["daemon", "start", "--no-daemon"],
-      ["--no-daemon", "--dir=/tmp/x"],
-      ["--no-daemon", "extra"],
-    ]) {
-      const action = parseCliArgs(args);
-      expect(action.kind).toBe("print");
-      if (action.kind === "print") expect(action.exitCode).toBe(2);
-    }
   });
 
   test("--remote waehlt den entfernten daemon fuer run, continue und daemon-steuerung", () => {

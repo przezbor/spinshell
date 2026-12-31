@@ -26,7 +26,6 @@ const LEFT_BUTTON = 0;
 const EMOJI_CELL_WIDTH = 4;
 const RAIL_WIDTH = 5;
 const MIN_BODY_ROWS = 8;
-const CLOSE_ICON = "×";
 
 function PickerGlyph(props: { glyph: string; color: string }): JSX.Element {
   return (
@@ -52,7 +51,6 @@ export function SmileyPicker(props: SmileyPickerProps): JSX.Element {
     null,
   );
   const [hoveredCell, setHoveredCell] = createSignal<number | null>(null);
-  const [closeHovered, setCloseHovered] = createSignal(false);
   const [windowStartRow, setWindowStartRow] = createSignal(0);
 
   const cardWidth = () => Math.min(72, Math.max(36, dims().width - 6));
@@ -165,13 +163,6 @@ export function SmileyPicker(props: SmileyPickerProps): JSX.Element {
     insertItem(index);
   };
 
-  const handleCloseMouseDown = (event: OpenTUIMouseEvent) => {
-    if (event.button !== LEFT_BUTTON) return;
-    event.preventDefault();
-    event.stopPropagation();
-    props.onClose();
-  };
-
   useKeyboard((key) => {
     if (key.name === "escape") {
       key.preventDefault();
@@ -224,49 +215,19 @@ export function SmileyPicker(props: SmileyPickerProps): JSX.Element {
     }
   });
 
-  const closeBackground = () =>
-    closeHovered() ? theme.background.hovered : theme.background.raised;
-  const closeColor = () =>
-    closeHovered() ? theme.text.base : theme.text.muted;
-
   return (
-    <ModalFrame cardWidth={cardWidth()} paddingY={1} paddingX={2}>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      paddingY={1}
+      paddingX={2}
+      onClose={props.onClose}
+      title={
+        <text wrapMode="none" truncate selectable={false} fg={theme.text.base}>
+          <b>{t("picker.tab.emojis")}</b>
+        </text>
+      }
+    >
       <box flexDirection="column" width="100%">
-        <box
-          flexDirection="row"
-          width="100%"
-          height={1}
-          flexShrink={0}
-          alignItems="center"
-        >
-          <box
-            flexDirection="row"
-            flexGrow={1}
-            minWidth={0}
-            overflow="hidden"
-            alignItems="center"
-          >
-            <text wrapMode="none" truncate selectable={false} fg={theme.text.base}>
-              <b>{t("picker.tab.emojis")}</b>
-            </text>
-          </box>
-          <box
-            width={3}
-            height={1}
-            flexShrink={0}
-            justifyContent="center"
-            alignItems="center"
-            backgroundColor={closeBackground()}
-            onMouseOver={() => setCloseHovered(true)}
-            onMouseOut={() => setCloseHovered(false)}
-            onMouseDown={handleCloseMouseDown}
-          >
-            <text wrapMode="none" selectable={false} fg={closeColor()}>
-              {CLOSE_ICON}
-            </text>
-          </box>
-        </box>
-
         <box
           width="100%"
           height={1}

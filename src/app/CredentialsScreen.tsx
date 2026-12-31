@@ -679,14 +679,20 @@ export function CredentialsScreen(props: CredentialsScreenProps): JSX.Element {
   );
 
   return (
-    <ModalFrame cardWidth={cardWidth()} paddingY={compactCard() ? 0 : 1}>
-      <text wrapMode="none" truncate selectable={false}>
-        <b>
-          <span style={{ fg: theme.accent[300] }}>
-            {t("credentials.title")}
-          </span>
-        </b>
-      </text>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      paddingY={compactCard() ? 0 : 1}
+      onClose={props.onCancel}
+      title={
+        <text wrapMode="none" truncate selectable={false}>
+          <b>
+            <span style={{ fg: theme.accent[300] }}>
+              {t("credentials.title")}
+            </span>
+          </b>
+        </text>
+      }
+    >
       <Show when={showSubtitle()}>
         <text fg={theme.text.muted} wrapMode="word" selectable={false}>
           {t("credentials.subtitle")}

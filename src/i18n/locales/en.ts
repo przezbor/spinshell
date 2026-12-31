@@ -2,9 +2,10 @@
 import { reveal } from "../../spinchat/obfuscation";
 
 export const en = {
-  "app.name": ":: spinshell · early testing · for spin® chat system ::",
+  "app.name": ":: spinshell v{version} ::",
   "app.product": "spinshell",
   "app.footer": "v{version}",
+  "common.esc": "esc",
   "common.on": "on",
   "common.off": "off",
   "common.yes": "Yes",
@@ -63,7 +64,6 @@ export const en = {
   "update.skip": "Skip",
   "update.install": "Update",
   "update.restart": "Restart",
-  "update.esc": "esc",
 
   "target.label": "Network",
   "target.spinGeneral": "spin.de · General",
@@ -187,7 +187,8 @@ export const en = {
   "sidebar.usersCount.one": "{count} user",
   "sidebar.usersCount.other": "{count} users",
 
-  "console.footer": "written by xeno · all rights reserved · spinshell is free software",
+  "console.footer":
+    "written by xeno · GPL-3.0-only · no warranty · fork, modify, share · star on GitHub appreciated",
   "console.banner.greeting": "Hello {user},",
   "console.banner.hint":
     "Use /join <room> to enter a chat room or /msg <nick> to open a private dialog. Type /help for all commands.",

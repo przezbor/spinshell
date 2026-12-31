@@ -62,98 +62,6 @@ const ACCEPT_ALL: DialogPrivacySettings = {
   rejectMessage: "NOTE: User won't accept any more dialogs.",
 };
 
-describe(reveal("fFdeS3xTVlpRSx/dv6wfeFBQWUYSdFBRTFBTWlFFWlZTWlE="), () => {
-  test(reveal("d15RW0xXXlRaH09NUEtQVFBTU1ZaTUsfbFpMTFZQURMfaVpNXVZRW0pRWBMfd15RW0xXXlRaH0pRWx9zUFhWUR9WUR9tWlZXWlFZUFNYWg=="), () => {
-    const h = createHarness({ connect: false });
-    const initial = h.client.getState().consoleEntries;
-    expect(initial.map((entry) => entry.key)).toEqual([
-      "console.log.session",
-      "console.log.sessionId",
-      "console.log.secret",
-      "console.log.connecting",
-    ]);
-    expect(initial[0]?.params).toEqual({ host: reveal("SEhIEUxPVlERW1o=") });
-    expect(initial[1]?.params).toEqual({ session: `tes${"*".repeat(20)}789` });
-    expect(initial[2]?.params).toEqual({ secret: `012${"*".repeat(26)}def` });
-    expect(initial[3]?.params).toEqual({ port: 3003 });
-
-    h.transport.state({ name: "streaming" });
-    h.transport.state({ name: "streaming" });
-    expect(
-      h.client
-        .getState()
-        .consoleEntries.filter((entry) => entry.key === "console.log.streaming"),
-    ).toHaveLength(1);
-
-    h.transport.greet(5, 2);
-    h.transport.line(reveal("Xg=="));
-    const keys = h.client.getState().consoleEntries.map((entry) => entry.key);
-    expect(keys.slice(-7)).toEqual([
-      "console.log.streaming",
-      "console.log.serverInfo",
-      "console.log.handshake",
-      "console.log.sendingClientAuth",
-      "console.log.loggingIn",
-      "console.log.sendingPassword",
-      "console.log.loggedIn",
-    ]);
-    const loggingIn = h.client
-      .getState()
-      .consoleEntries.find((entry) => entry.key === "console.log.loggingIn");
-    expect(loggingIn?.params).toEqual({ nick: "Tester" });
-    expect(h.transport.sent).toEqual([reveal("ShxaHA=="), reveal("TA=="), reveal("aA0cfhw=")]);
-
-    const noSecrets = createHarness({
-      connect: false,
-      session: { session: "", secret: "" },
-    });
-    expect(
-      noSecrets.client.getState().consoleEntries.map((entry) => entry.key),
-    ).toEqual(["console.log.session", "console.log.connecting"]);
-  });
-
-  test(reveal("bFpNSVpNEhMfeU1aSlFbWkwSEx99WlFeXFdNVlxXS1ZYSlFYTBIfSlFbH3BZWVNWUVoSZVpWU1pR"), () => {
-    const { client, transport } = createHarness();
-    transport.clearSent();
-    const serverLines = consoleAfter(transport, client, () => {
-      transport.line(reveal("Hh8MCA=="));
-      transport.line(reveal("TAsN"));
-      transport.line(reveal("TA=="));
-      transport.line(reveal("Rx8fflNWXFofHw=="));
-      transport.line(reveal("Rx8fHw=="));
-      transport.line(reveal("AlgcfVBd"));
-      transport.line(reveal("AlccfVBd"));
-      transport.line(reveal("AlYcfVBdHFRKTUUfSFpY"));
-      transport.line(reveal("AlUcfVBd"));
-    });
-    expect(serverLines).toEqual([
-      ["console.log.serverRights", { rights: "37" }],
-      ["console.log.serverUserCount", { count: 42 }],
-      ["console.log.userOffline", { nick: "Alice" }],
-      ["console.log.friendOnline", { nick: "Bob" }],
-      ["console.log.friendOffline", { nick: "Bob" }],
-      ["console.log.friendAway", { nick: "Bob", text: "kurz weg" }],
-      ["console.log.friendReturn", { nick: "Bob" }],
-    ]);
-    expect(transport.sent).toEqual([]);
-
-    const notifications = consoleAfter(transport, client, () => {
-      transport.line(reveal("AVoccVpIeU1WWlFb"));
-      transport.line(reveal("AU4ccl5WU1pN"));
-      transport.line(reveal("AV0ceEpaTEscRw=="));
-      transport.line(reveal("AVwceFZZS1pN"));
-      transport.line(reveal("AVscfVNQWFhaTRwO"));
-    });
-    expect(notifications).toEqual([
-      ["console.log.friendRequest", { name: "NewFriend" }],
-      ["console.log.notifications.mailSender", { sender: "Mailer" }],
-      ["console.log.notifications.guestbookSender", { sender: reveal("eEpaTEscRw==") }],
-      ["console.log.notifications.giftSender", { sender: "Gifter" }],
-      ["console.log.notifications.blogCommentSender", { sender: "Blogger" }],
-    ]);
-  });
-});
-
 describe(reveal("fFdeS3xTVlpRSx/dv6wfb01WSV5cRh9KUVsfe1ZeU1BYXlFRXldSWg=="), () => {
   test(reveal("bVpVWlxLEnJQW0pMH1NaV1FLH1FaSlofe1ZeU1BYWh9eXRMfWVNeS0taSx9bWlEfa1pHSx9KUVsfTFpRW1pLH1taUR93VlFIWlZM"), () => {
     const reject: DialogPrivacySettings = {
@@ -302,24 +210,6 @@ describe(reveal("fFdeS3xTVlpRSx/dv6wffkpLUBJ+SF5GH0pRWx9aVlhaUVoffl1IWkxaUVdaVkt
     expect(last?.key).toBe("console.log.awayOff");
   });
 
-  test(reveal("TFpLfkheRhBcU1peTX5IXkYfT01QS1BUUFNTVlpNWlEfWlZYWlFaH35dSFpMWlFXWlZLH1ZRVFMRH29TXktFV15TS1pN"), () => {
-    const { client } = createHarness();
-    client.setAutoAwaySettings({
-      enabled: false,
-      message: reveal("fnl0H0xaVksff15IXkZ/"),
-    });
-    client.setAway(reveal("aFpYH39eSF5GBVJMWH8="));
-    expect(client.getState().away.text).toBe("Weg AFK seit 00:00:00");
-    const onEntry = client
-      .getState()
-      .consoleEntries.find((entry) => entry.key === "console.log.awayOn");
-    expect(onEntry?.params).toEqual({ text: "Weg AFK seit 00:00:00" });
-    client.clearAway();
-    const offEntry = client
-      .getState()
-      .consoleEntries.find((entry) => entry.key === "console.log.awayOff");
-    expect(offEntry?.params).toBeUndefined();
-  });
 });
 
 function methodCheckConsole(

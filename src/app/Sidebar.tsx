@@ -213,12 +213,13 @@ export function Sidebar(props: SidebarProps): JSX.Element {
                 >
                   {consoleActive() ? "› " : "  "}
                 </span>
+                <span style={{ fg: theme.accent[300] }}>$</span>
                 <span
                   style={{
                     fg: consoleActive() ? theme.text.base : theme.text.muted,
                   }}
                 >
-                  {`#${t("sidebar.console.entry")}`}
+                  {t("sidebar.console.entry")}
                 </span>
               </text>
             </box>
@@ -254,7 +255,7 @@ export function Sidebar(props: SidebarProps): JSX.Element {
                   const room = () => props.state.rooms[key];
                   const active = () => props.activeRoom?.name === key;
                   const label = () =>
-                    `#${(room()?.visibleName ?? key).toLowerCase()}`;
+                    (room()?.visibleName ?? key).toLowerCase();
                   const suffix = () => {
                     const r = room();
                     if (!r) return "";
@@ -287,6 +288,7 @@ export function Sidebar(props: SidebarProps): JSX.Element {
                         <span style={{ fg: active() ? theme.accent[300] : theme.text.faint }}>
                           {active() ? "› " : "  "}
                         </span>
+                        <span style={{ fg: theme.accent[300] }}>#</span>
                         <span
                           style={{
                             fg: active()
@@ -367,8 +369,9 @@ export function Sidebar(props: SidebarProps): JSX.Element {
                         <span style={{ fg: active() ? theme.accent[300] : theme.text.faint }}>
                           {active() ? "› " : "  "}
                         </span>
+                        <span style={{ fg: theme.accent[300] }}>@</span>
                         <span style={{ fg: active() ? theme.text.base : theme.text.muted }}>
-                          @{(dialog()?.nick ?? key).toLowerCase()}
+                          {(dialog()?.nick ?? key).toLowerCase()}
                         </span>
                         <Show when={dialog()?.away}>
                           <span style={{ fg: theme.status.warning }}>

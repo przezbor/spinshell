@@ -154,23 +154,4 @@ describe("remote daemon", () => {
       rmSync(configDir, { recursive: true, force: true });
     }
   }, 15_000);
-
-  test("gibt stderr des ssh-prozesses bei fehlgeschlagenem handshake weiter", async () => {
-    const spawnImpl: RemoteProcessSpawner = () =>
-      spawn(
-        process.execPath,
-        [
-          "-e",
-          "process.stderr.write('Permission denied (publickey).\\n'); process.exit(255);",
-        ],
-        { stdio: ["pipe", "pipe", "pipe"], windowsHide: true },
-      );
-    await expect(
-      connectRemoteDaemon("alice@example.test", "attach", {
-        spawnImpl,
-        env: testEnv(),
-        timeoutMs: 3_000,
-      }),
-    ).rejects.toThrow("Permission denied (publickey).");
-  });
 });

@@ -7,6 +7,7 @@ import type {
   ConsoleEntryLevel,
 } from "../spinchat/chat/client";
 import { useTheme } from "../theme";
+import packageJson from "../../package.json";
 import { ConsoleLogo } from "./Logo";
 import { buildConsoleLogo } from "./consoleLogo";
 
@@ -83,7 +84,7 @@ export function Console(props: ConsoleProps): JSX.Element {
         when={props.width >= CONSOLE_LOGO_WIDTH}
         fallback={
           <text wrapMode="none" fg={theme.accent[300]}>
-            <b>{t("app.name")}</b>
+            <b>{t("app.name", { version: packageJson.version })}</b>
           </text>
         }
       >

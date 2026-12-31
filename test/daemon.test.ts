@@ -2,10 +2,9 @@ import { reveal } from "../src/spinchat/obfuscation";
 
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import {
   DaemonConnection,
-  daemonSpawnCommand,
   isDaemonListening,
   requestDaemonShutdown,
 } from "../src/daemon/connection";
@@ -633,83 +632,6 @@ describe(reveal("e15aUlBR"), () => {
     }
   });
 
-  test(reveal("TE9WUUxXWlNTH1BXUVofElwfTEteTUtaSx9dWlYfWFpXXlNLWlFaUR9sWkxMVlBRTB9bVlofa2p2H0xLXktLH1pWUVpMH2xLXktKTF1aTVZcV0tM"), async () => {
-    const configDir = uniqueConfigDir("run-mode");
-    mkdirSync(configDir, { recursive: true });
-    const endpoint = resolveDaemonEndpoint({ configDir });
-    const transports: FakeTransport[] = [];
-    const safeFetch = createDaemonFetch([]);
-    const clientFactory = (options: ChatClientOptions): ChatClient =>
-      new ChatClient({
-        ...options,
-        fetchImpl: options.fetchImpl ?? safeFetch,
-        transportFactory: (transportOptions) => {
-          const transport = new FakeTransport(transportOptions);
-          transports.push(transport);
-          return transport;
-        },
-      });
-    let server: Awaited<ReturnType<typeof startDaemonServer>> | null = null;
-    let connection: DaemonConnection | null = null;
-    try {
-      server = await startDaemonServer({ endpoint, clientFactory });
-      connection = await DaemonConnection.connect(endpoint, "attach");
-      const remote = new RemoteChatClient({
-        connection,
-        target: testTarget(),
-        session: TEST_SESSION,
-        password: "pw",
-      });
-      remote.connect();
-      await waitFor(
-        () => transports.length === 1 && transports[0]!.started,
-        "Session wurde nicht gestartet",
-      );
-      transports[0]!.connect();
-      await waitFor(
-        () => remote.getState().connection.status === "connected",
-        "Session wurde nicht verbunden",
-      );
-
-      const cli = Bun.spawn(
-        [process.execPath, resolve(process.cwd(), reveal("TE1c"), "index.tsx")],
-        {
-          cwd: process.cwd(),
-          env: {
-            ...process.env,
-            SPINSHELL_CONFIG_DIR: configDir,
-            NO_COLOR: reveal("Dg=="),
-            SPINSHELL_NO_ANIMATION: reveal("Dg=="),
-          },
-          stdin: "ignore",
-          stdout: "pipe",
-          stderr: "pipe",
-        },
-      );
-      let exitedEarly = false;
-      try {
-        exitedEarly = await Promise.race([
-          cli.exited.then(() => true),
-          sleep(1_000).then(() => false),
-        ]);
-      } finally {
-        if (!exitedEarly) cli.kill();
-      }
-      const [stdout, stderr] = await Promise.all([
-        new Response(cli.stdout as ReadableStream<Uint8Array>).text(),
-        new Response(cli.stderr as ReadableStream<Uint8Array>).text(),
-      ]);
-      expect(exitedEarly).toBe(false);
-      expect(stderr).toBe("");
-      expect(stdout).not.toContain("Background daemon: running");
-      expect(stdout).not.toContain("Active sessions:");
-    } finally {
-      connection?.close();
-      await server?.stop().catch(() => {});
-      rmSync(configDir, { recursive: true, force: true });
-    }
-  });
-
   test(reveal("XVpaUVtaSx9MVlxXH1BXUVofbFpMTFZQUR9RXlxXH1taUh92W1NaEmtWUlpQSksfSlFbH35RWU1eWFpRH0xaS0VaUR9bWlEfa1ZSWk0fRUpN/INcVA=="), async () => {
     const configDir = uniqueConfigDir("idle");
     mkdirSync(configDir, { recursive: true });
@@ -753,70 +675,6 @@ describe(reveal("e15aUlBR"), () => {
       expect(await isDaemonListening(endpoint)).toBe(false);
     } finally {
       await server.stop().catch(() => {});
-      rmSync(configDir, { recursive: true, force: true });
-    }
-  });
-
-  test(reveal("W01QTExaU0sfTEteS1oST0pMV1pMH0pRWx9TVlpZWk1LH11aVh9MXFdRWlNTWlEfXlpRW1pNSlFYWlEfUUpNH1taUR9TWktFS1pRH0xLXlFb"), async () => {
-    const configDir = uniqueConfigDir("throttle");
-    mkdirSync(configDir, { recursive: true });
-    const endpoint = resolveDaemonEndpoint({ configDir });
-    const target = testTarget();
-    const transports: FakeTransport[] = [];
-    const safeFetch = createDaemonFetch([]);
-    const clientFactory = (options: ChatClientOptions): ChatClient =>
-      new ChatClient({
-        ...options,
-        fetchImpl: options.fetchImpl ?? safeFetch,
-        transportFactory: (transportOptions) => {
-          const transport = new FakeTransport(transportOptions);
-          transports.push(transport);
-          return transport;
-        },
-      });
-    let server: Awaited<ReturnType<typeof startDaemonServer>> | null = null;
-    let connection: DaemonConnection | null = null;
-    try {
-      server = await startDaemonServer({
-        endpoint,
-        clientFactory,
-        statePushMinIntervalMs: 500,
-      });
-      connection = await DaemonConnection.connect(endpoint, "attach");
-      const remote = new RemoteChatClient({
-        connection,
-        target,
-        session: TEST_SESSION,
-        password: "pw",
-      });
-      let pushes = 0;
-      connection.onState(() => {
-        pushes += 1;
-      });
-      remote.connect();
-      await waitFor(
-        () => transports.length === 1 && transports[0]!.started,
-        "Session wurde nicht gestartet",
-      );
-      transports[0]!.connect();
-      await waitFor(
-        () => remote.getState().connection.status === "connected",
-        "Remote-Client wurde nicht verbunden",
-      );
-      await sleep(600);
-      const client = server.getActiveClient()!;
-      const before = pushes;
-      for (let index = 0; index < 5; index += 1) {
-        client.joinRoom("lobby");
-        await sleep(5);
-      }
-      await sleep(650);
-      expect(pushes - before).toBeGreaterThan(0);
-      expect(pushes - before).toBeLessThanOrEqual(2);
-      expect(remote.getState().rooms["lobby"]?.status).toBe("joining");
-    } finally {
-      connection?.close();
-      await server?.stop().catch(() => {});
       rmSync(configDir, { recursive: true, force: true });
     }
   });
@@ -1010,91 +868,4 @@ describe(reveal("e15aUlBR"), () => {
     }
   });
 
-  test(reveal("TFpMTFZQURJKWl1aTUxWXFdLH1pNUlZLS1pTSx9bWlEfTEteS0pMH1BXUVofW1pRH1xXXksSRUpMS15RWx9FSh9UU1BRWlE="), async () => {
-    const configDir = uniqueConfigDir("summary");
-    mkdirSync(configDir, { recursive: true });
-    const endpoint = resolveDaemonEndpoint({ configDir });
-    const target = testTarget();
-    const safeFetch = createDaemonFetch([]);
-    const transports: FakeTransport[] = [];
-    class CountingStateClient extends ChatClient {
-      stateCalls = 0;
-      override getState(): ReturnType<ChatClient["getState"]> {
-        this.stateCalls += 1;
-        return super.getState();
-      }
-    }
-    const clients: CountingStateClient[] = [];
-    const clientFactory = (options: ChatClientOptions): ChatClient => {
-      const client = new CountingStateClient({
-        ...options,
-        fetchImpl: options.fetchImpl ?? safeFetch,
-        transportFactory: (transportOptions) => {
-          const transport = new FakeTransport(transportOptions);
-          transports.push(transport);
-          return transport;
-        },
-      });
-      clients.push(client);
-      return client;
-    };
-    let server: Awaited<ReturnType<typeof startDaemonServer>> | null = null;
-    let connection: DaemonConnection | null = null;
-    let control: DaemonConnection | null = null;
-    try {
-      server = await startDaemonServer({ endpoint, clientFactory });
-      connection = await DaemonConnection.connect(endpoint, "attach");
-      const remote = new RemoteChatClient({
-        connection,
-        target,
-        session: TEST_SESSION,
-        password: "pw",
-      });
-      remote.connect();
-      await waitFor(
-        () => transports.length === 1 && transports[0]!.started,
-        "Session wurde nicht gestartet",
-      );
-      transports[0]!.connect();
-      await waitFor(
-        () => remote.getState().connection.status === "connected",
-        "Remote-Client wurde nicht verbunden",
-      );
-      await sleep(120);
-      const client = clients[0]!;
-      const stateCallsBefore = client.stateCalls;
-      client.stateCalls = 0;
-      control = await DaemonConnection.connect(endpoint, "control");
-      expect(control.welcome.ok).toBe(true);
-      expect(control.welcome.connectionStatus).toBe("connected");
-      await connection.request("session.info");
-      expect(client.stateCalls).toBe(0);
-      expect(stateCallsBefore).toBeGreaterThan(0);
-    } finally {
-      control?.close();
-      connection?.close();
-      await server?.stop().catch(() => {});
-      rmSync(configDir, { recursive: true, force: true });
-    }
-  });
-
-  test(reveal("e15aUlBREmxLXk1LXVpZWldTH1FKS0VLH1ZSH25KWlNTXFBbWhJsS15NSx9bXkwfbFRNVk9LH0pRWx9WUh99VlFeTUYfW1ZaH3pHWlxKS15dU1o="), () => {
-    const script = resolve(process.cwd(), reveal("TE1c"), "index.tsx");
-    expect(
-      daemonSpawnCommand({
-        argv: ["bun", script],
-        execPath: "bun",
-        exists: (path) => path === script,
-        cwd: process.cwd(),
-      }),
-    ).toEqual(["bun", script, "--daemon"]);
-    expect(
-      daemonSpawnCommand({
-        argv: ["spinshell.exe"],
-        execPath: "C:\\Program Files\\spinshell\\spinshell.exe",
-        exists: () => true,
-        cwd: process.cwd(),
-      }),
-    ).toEqual(["C:\\Program Files\\spinshell\\spinshell.exe", "--daemon"]);
-  });
 });

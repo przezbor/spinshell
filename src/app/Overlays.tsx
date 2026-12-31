@@ -153,7 +153,38 @@ interface ModalFrameProps {
   cardHeight?: number;
   paddingY?: number;
   paddingX?: number;
+  title: JSX.Element;
+  onClose(): void;
   children: JSX.Element;
+}
+
+function ModalEscButton(props: { onClose(): void }): JSX.Element {
+  const theme = useTheme();
+  const [hovered, setHovered] = createSignal(false);
+  const handleMouseDown = (event: OpenTUIMouseEvent) => {
+    if (event.button !== LEFT_BUTTON) return;
+    event.preventDefault();
+    event.stopPropagation();
+    props.onClose();
+  };
+  return (
+    <box
+      flexShrink={0}
+      paddingLeft={1}
+      paddingRight={1}
+      onMouseOver={() => setHovered(true)}
+      onMouseOut={() => setHovered(false)}
+      onMouseDown={handleMouseDown}
+    >
+      <text
+        wrapMode="none"
+        fg={hovered() ? theme.text.base : theme.text.muted}
+        selectable={false}
+      >
+        {t("common.esc")}
+      </text>
+    </box>
+  );
 }
 
 export function ModalFrame(props: ModalFrameProps): JSX.Element {
@@ -219,6 +250,19 @@ export function ModalFrame(props: ModalFrameProps): JSX.Element {
               paddingBottom={props.paddingY ?? 1}
             >
               <ModalOwnerContext.Provider value={owner}>
+                <box
+                  flexDirection="row"
+                  width="100%"
+                  alignItems="center"
+                  justifyContent="space-between"
+                  gap={2}
+                  flexShrink={0}
+                >
+                  <box flexGrow={1} minWidth={0}>
+                    {props.title}
+                  </box>
+                  <ModalEscButton onClose={props.onClose} />
+                </box>
                 {props.children}
               </ModalOwnerContext.Provider>
             </box>
@@ -303,10 +347,15 @@ export function SessionOverlay(props: SessionOverlayProps): JSX.Element {
   };
 
   return (
-    <ModalFrame cardWidth={cardWidth()}>
-      <text fg={theme.accent[300]}>
-        <b>{t("session.title")}</b>
-      </text>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      onClose={props.onClose}
+      title={
+        <text fg={theme.accent[300]}>
+          <b>{t("session.title")}</b>
+        </text>
+      }
+    >
       <text fg={theme.status.warning} wrapMode="word">
         {t("session.warning")}
       </text>
@@ -410,10 +459,15 @@ export function SpotifyLoginOverlay(
   };
 
   return (
-    <ModalFrame cardWidth={cardWidth()}>
-      <text fg={theme.accent[300]}>
-        <b>{t("spotify.login.title")}</b>
-      </text>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      onClose={props.onClose}
+      title={
+        <text fg={theme.accent[300]}>
+          <b>{t("spotify.login.title")}</b>
+        </text>
+      }
+    >
       <text fg={theme.text.base} wrapMode="word">
         {t("spotify.login.info")}
       </text>
@@ -483,10 +537,15 @@ export function QuitConfirmOverlay(
   const cardWidth = () => Math.min(56, Math.max(32, dims().width - 6));
 
   return (
-    <ModalFrame cardWidth={cardWidth()}>
-      <text fg={theme.accent[300]} wrapMode="word">
-        <b>{t("quit.confirm.title")}</b>
-      </text>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      onClose={props.onCancel}
+      title={
+        <text fg={theme.accent[300]} wrapMode="word" width="100%">
+          <b>{t("quit.confirm.title")}</b>
+        </text>
+      }
+    >
       <text fg={theme.text.muted} wrapMode="word" width="100%" marginTop={1}>
         {t("quit.confirm.body")}
       </text>
@@ -580,10 +639,16 @@ export function HelpOverlay(props: HelpOverlayProps): JSX.Element {
       : SHORTCUTS;
 
   return (
-    <ModalFrame cardWidth={cardWidth()} cardHeight={cardHeight()}>
-      <text fg={theme.accent[300]} flexShrink={0}>
-        <b>{t("help.title")}</b>
-      </text>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      cardHeight={cardHeight()}
+      onClose={props.onClose}
+      title={
+        <text fg={theme.accent[300]} flexShrink={0}>
+          <b>{t("help.title")}</b>
+        </text>
+      }
+    >
       <scrollbox
         ref={(el) => props.registerScroll?.(el ?? null)}
         flexGrow={1}
@@ -1371,10 +1436,16 @@ export function SettingsOverlay(props: SettingsOverlayProps): JSX.Element {
   };
 
   return (
-    <ModalFrame cardWidth={cardWidth()} cardHeight={settingsCardHeight()}>
-      <text fg={theme.accent[300]} flexShrink={0}>
-        <b>{t("settings.title")}</b>
-      </text>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      cardHeight={settingsCardHeight()}
+      onClose={props.onClose}
+      title={
+        <text fg={theme.accent[300]} flexShrink={0}>
+          <b>{t("settings.title")}</b>
+        </text>
+      }
+    >
       <text fg={theme.text.muted} wrapMode="word" flexShrink={0}>
         {tabSubtitle()}
       </text>
@@ -2418,15 +2489,21 @@ export function UserMenuOverlay(props: UserMenuOverlayProps): JSX.Element {
   );
 
   return (
-    <ModalFrame cardWidth={cardWidth()}>
-      <text
-        fg={theme.accent[300]}
-        wrapMode="none"
-        truncate
-        flexShrink={0}
-      >
-        <b>{props.nick}</b>
-      </text>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      onClose={props.onClose}
+      title={
+        <text
+          fg={theme.accent[300]}
+          wrapMode="none"
+          truncate
+          width="100%"
+          flexShrink={0}
+        >
+          <b>{props.nick}</b>
+        </text>
+      }
+    >
       <box flexDirection="column" width="100%" marginTop={1}>
         <For each={props.entries}>
           {(entry, index) => {
@@ -2514,15 +2591,21 @@ export function ClientMenuOverlay(props: ClientMenuOverlayProps): JSX.Element {
   };
 
   return (
-    <ModalFrame cardWidth={cardWidth()}>
-      <text
-        fg={theme.accent[300]}
-        wrapMode="none"
-        truncate
-        flexShrink={0}
-      >
-        <b>{t("clientMenu.title")}</b>
-      </text>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      onClose={props.onClose}
+      title={
+        <text
+          fg={theme.accent[300]}
+          wrapMode="none"
+          truncate
+          width="100%"
+          flexShrink={0}
+        >
+          <b>{t("clientMenu.title")}</b>
+        </text>
+      }
+    >
       <box flexDirection="column" width="100%" marginTop={1}>
         <For each={props.entries}>
           {(entry, index) => {
@@ -2644,10 +2727,15 @@ export function UserColorOverlay(props: UserColorOverlayProps): JSX.Element {
   };
 
   return (
-    <ModalFrame cardWidth={cardWidth()}>
-      <text fg={theme.accent[300]} flexShrink={0}>
-        <b>{t("userColor.title")}</b>
-      </text>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      onClose={props.onClose}
+      title={
+        <text fg={theme.accent[300]} flexShrink={0}>
+          <b>{t("userColor.title")}</b>
+        </text>
+      }
+    >
       <text fg={theme.text.muted} wrapMode="word" flexShrink={0}>
         {t("userColor.subtitle", { nick: props.nick })}
       </text>
@@ -2795,11 +2883,15 @@ export function PaletteOverlay(props: PaletteOverlayProps): JSX.Element {
   });
 
   return (
-    <ModalFrame cardWidth={cardWidth()}>
-      <text fg={theme.accent[300]}>
-        <b>{t("palette.title")}</b>
-      </text>
-
+    <ModalFrame
+      cardWidth={cardWidth()}
+      onClose={props.onClose}
+      title={
+        <text fg={theme.accent[300]}>
+          <b>{t("palette.title")}</b>
+        </text>
+      }
+    >
       <box
         width="100%"
         height={3}
@@ -2941,10 +3033,16 @@ export function BanListOverlay(props: BanListOverlayProps): JSX.Element {
   const bans = () => room()?.banList ?? [];
 
   return (
-    <ModalFrame cardWidth={cardWidth()} cardHeight={cardHeight()}>
-      <text fg={theme.accent[300]} flexShrink={0}>
-        <b>{t("banlist.title")}</b>
-      </text>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      cardHeight={cardHeight()}
+      onClose={props.onClose}
+      title={
+        <text fg={theme.accent[300]} flexShrink={0}>
+          <b>{t("banlist.title")}</b>
+        </text>
+      }
+    >
       <text fg={theme.text.muted} wrapMode="none" truncate flexShrink={0}>
         {t("banlist.room", {
           room: room()?.visibleName ?? props.room,
@@ -3080,10 +3178,16 @@ export function ChannelsOverlay(props: ChannelsOverlayProps): JSX.Element {
       : t("channels.hint");
 
   return (
-    <ModalFrame cardWidth={cardWidth()} cardHeight={cardHeight()}>
-      <text fg={theme.accent[300]} flexShrink={0}>
-        <b>{t("channels.title")}</b>
-      </text>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      cardHeight={cardHeight()}
+      onClose={props.onClose}
+      title={
+        <text fg={theme.accent[300]} flexShrink={0}>
+          <b>{t("channels.title")}</b>
+        </text>
+      }
+    >
       <text fg={theme.text.muted} wrapMode="word" flexShrink={0}>
         {t("channels.subtitle")}
       </text>
@@ -3292,10 +3396,15 @@ export function RoomInfoOverlay(props: RoomInfoOverlayProps): JSX.Element {
   };
 
   return (
-    <ModalFrame cardWidth={cardWidth()}>
-      <text fg={theme.accent[300]} flexShrink={0}>
-        <b>{label()}</b>
-      </text>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      onClose={props.onClose}
+      title={
+        <text fg={theme.accent[300]} flexShrink={0}>
+          <b>{label()}</b>
+        </text>
+      }
+    >
       <Show when={room()}>
         {(current) => (
           <text wrapMode="word" width="100%" marginTop={1}>
@@ -3383,10 +3492,15 @@ export function ConnectionErrorOverlay(
   };
 
   return (
-    <ModalFrame cardWidth={cardWidth()}>
-      <text fg={theme.status.error}>
-        <b>{t(titleKey())}</b>
-      </text>
+    <ModalFrame
+      cardWidth={cardWidth()}
+      onClose={props.onReturnToStart}
+      title={
+        <text fg={theme.status.error}>
+          <b>{t(titleKey())}</b>
+        </text>
+      }
+    >
       <text fg={theme.text.base} wrapMode="word" marginTop={1}>
         {tKey(message().key, message().params)}
       </text>

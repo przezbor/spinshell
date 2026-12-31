@@ -17,6 +17,7 @@ import {
   type ScrollBoxRenderable,
 } from "@opentui/core";
 import { setLocale, t, tKey, type LocaleCode } from "../i18n";
+import packageJson from "../../package.json";
 import type {
   ActiveView,
   ChatClientContract,
@@ -2181,7 +2182,9 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
           overflow="hidden"
         >
           <text wrapMode="none">
-            <span style={{ fg: theme.accent[300] }}>{t("app.name")}</span>
+            <span style={{ fg: theme.accent[300] }}>
+              {t("app.name", { version: packageJson.version })}
+            </span>
           </text>
         </box>
 

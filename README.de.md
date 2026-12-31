@@ -4,7 +4,7 @@
 
 Terminal-Chat-Client für Spinchat (`spin.de` Allgemein, `spin.de` Erotik und `spinchat.com`), gebaut mit OpenTUI, SolidJS, TypeScript und Bun.
 
-Rein lokale TUI-App für Chaträume, private Dialoge, Nutzerlisten, Moderation, Smileys, Profile, Themes und Deutsch/Englisch. Version `1.8.0`.
+Rein lokale TUI-App für Chaträume, private Dialoge, Nutzerlisten, Moderation, Smileys, Profile, Themes und Deutsch/Englisch. Version `1.9.0`.
 
 > **Inoffizielles Community-Projekt:** spinshell ist ein unabhängiger, inoffizieller Third-Party-Client und ein Community-Projekt von xeno. Es steht in keiner Verbindung zu spin.de, der Spin AG oder spinchat.com.
 
@@ -37,7 +37,7 @@ Für den Windows-Installer wird Inno Setup 6 benötigt (`winget install --id JRS
 
 `SPOTIFY_CLIENT_ID` aus der Build-Umgebung (Bun lädt auch `.env`) wird als Client-ID des Autors in das Binary eingebettet; ohne Wert warnt der Build und die Spotify-Anmeldung in `/np` bleibt unkonfiguriert. Zur Laufzeit hat eine gesetzte `SPOTIFY_CLIENT_ID` Vorrang vor der eingebetteten ID. Die Spotify-Anmeldung laeuft ueber den HTTPS-Callback-Broker `https://spotify.spinshell.xenoit.de`; die Spotify-App braucht die Redirect-URI `https://spotify.spinshell.xenoit.de/callback` (die Broker-Basis ist per `SPOTIFY_BROKER_URL` ueberschreibbar, die Redirect-URI ergibt sich als `<broker>/callback`). Ist der Broker nicht erreichbar, meldet `/np login`, dass die Spotify-Anmeldung voruebergehend nicht verfuegbar ist.
 
-- **Windows:** `spinshell-1.8.0-windows-x64-setup.exe` installiert pro Benutzer nach `%LOCALAPPDATA%\Programs\spinshell` und trägt `spinshell` in den PATH ein.
+- **Windows:** `spinshell-1.9.0-windows-x64-setup.exe` installiert pro Benutzer nach `%LOCALAPPDATA%\Programs\spinshell` und trägt `spinshell` in den PATH ein.
 - **Linux:** `./spinshell --install` (oder `./install.sh`) kopiert das Binary nach `~/.local/bin/spinshell`.
 - Start: `spinshell` (Anmeldung über `/auth` und `/login`).
 

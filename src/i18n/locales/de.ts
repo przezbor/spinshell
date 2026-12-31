@@ -3,9 +3,10 @@ import { reveal } from "../../spinchat/obfuscation";
 import type { Locale } from "./en";
 
 export const de: Locale = {
-  "app.name": ":: spinshell · early testing · for spin® chat system ::",
+  "app.name": ":: spinshell v{version} ::",
   "app.product": "spinshell",
   "app.footer": "v{version}",
+  "common.esc": "esc",
   "common.on": "an",
   "common.off": "aus",
   "common.yes": "Ja",
@@ -65,7 +66,6 @@ export const de: Locale = {
   "update.skip": "Spaeter",
   "update.install": "Update",
   "update.restart": "Neustart",
-  "update.esc": "esc",
 
   "target.label": "Netzwerk",
   "target.spinGeneral": "spin.de · Allgemein",
@@ -193,7 +193,8 @@ export const de: Locale = {
   "sidebar.usersCount.one": "{count} Benutzer",
   "sidebar.usersCount.other": "{count} Benutzer",
 
-  "console.footer": "written by xeno · all rights reserved · spinshell is free software",
+  "console.footer":
+    "geschrieben von xeno · GPL-3.0-only · ohne Gewaehrleistung · forken, anpassen, teilen · Stern auf GitHub freut mich",
   "console.banner.greeting": "Hallo {user},",
   "console.banner.hint":
     "Mit /join <Raum> einen Chatraum betreten oder mit /msg <Nick> einen privaten Dialog oeffnen. /help zeigt alle Befehle.",

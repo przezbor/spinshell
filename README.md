@@ -4,7 +4,7 @@
 
 Terminal chat client for Spinchat (`spin.de` General, `spin.de` Erotic and `spinchat.com`), built with OpenTUI, SolidJS, TypeScript and Bun.
 
-Purely local TUI app for chat rooms, private conversations, user lists, moderation, smileys, profiles, themes and German/English. Version `1.8.0`.
+Purely local TUI app for chat rooms, private conversations, user lists, moderation, smileys, profiles, themes and German/English. Version `1.9.0`.
 
 > **Unofficial community project:** spinshell is an independent, unofficial third-party client and community project by xeno. It is not affiliated with, endorsed by, or connected to spin.de, Spin AG, or spinchat.com.
 
@@ -37,7 +37,7 @@ The Windows installer requires Inno Setup 6 (`winget install --id JRSoftware.Inn
 
 `SPOTIFY_CLIENT_ID` from the build environment (Bun also loads `.env`) is embedded into the binary as the author's client ID; without a value the build warns and Spotify login in `/np` remains unconfigured. At runtime, a set `SPOTIFY_CLIENT_ID` takes precedence over the embedded ID. Spotify login goes through the HTTPS callback broker `https://spotify.spinshell.xenoit.de`; the Spotify app requires the redirect URI `https://spotify.spinshell.xenoit.de/callback` (the broker base is overridable via `SPOTIFY_BROKER_URL`; the redirect URI is derived as `<broker>/callback`). If the broker is unreachable, `/np login` reports that Spotify login is temporarily unavailable.
 
-- **Windows:** `spinshell-1.8.0-windows-x64-setup.exe` installs per user to `%LOCALAPPDATA%\Programs\spinshell` and adds `spinshell` to PATH.
+- **Windows:** `spinshell-1.9.0-windows-x64-setup.exe` installs per user to `%LOCALAPPDATA%\Programs\spinshell` and adds `spinshell` to PATH.
 - **Linux:** `./spinshell --install` (or `./install.sh`) copies the binary to `~/.local/bin/spinshell`.
 - Start: `spinshell` (log in via `/auth` and `/login`).
 

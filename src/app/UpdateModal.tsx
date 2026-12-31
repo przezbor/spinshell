@@ -8,7 +8,6 @@ import {
   type JSX,
 } from "solid-js";
 import { useKeyboard, useTerminalDimensions } from "@opentui/solid";
-import type { MouseEvent as OpenTUIMouseEvent } from "@opentui/core";
 import { t, tKey } from "../i18n";
 import { useTheme } from "../theme";
 import packageJson from "../../package.json";
@@ -130,13 +129,6 @@ export function UpdateModal(props: UpdateModalProps): JSX.Element {
     }
   });
 
-  const handleCloseMouseDown = (event: OpenTUIMouseEvent) => {
-    if (event.button !== LEFT_BUTTON) return;
-    event.preventDefault();
-    event.stopPropagation();
-    props.onClose();
-  };
-
   const title = () => {
     const phase = props.view.phase;
     if (phase === "installing") {
@@ -147,27 +139,15 @@ export function UpdateModal(props: UpdateModalProps): JSX.Element {
   };
 
   return (
-    <ModalFrame cardWidth={cardWidth()}>
-      <box
-        flexDirection="row"
-        width="100%"
-        alignItems="center"
-        justifyContent="space-between"
-        flexShrink={0}
-      >
+    <ModalFrame
+      cardWidth={cardWidth()}
+      onClose={props.onClose}
+      title={
         <text wrapMode="none" selectable={false}>
           <b>{title()}</b>
         </text>
-        <text
-          wrapMode="none"
-          fg={theme.text.muted}
-          selectable={false}
-          onMouseDown={handleCloseMouseDown}
-        >
-          {t("update.esc")}
-        </text>
-      </box>
-
+      }
+    >
       <box flexDirection="column" width="100%" marginTop={1} flexShrink={0}>
         <Show when={props.view.phase === "checking"}>
           <ShimmerText
