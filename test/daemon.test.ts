@@ -19,6 +19,7 @@ import {
   ChatClient,
   type ChatClientOptions,
 } from "../src/spinchat/chat/client";
+import type { LoginOptions, SpinSession } from "../src/spinchat/session";
 import { FakeTransport, TEST_SESSION, testTarget } from "./helpers";
 
 function sleep(ms: number): Promise<void> {
@@ -800,12 +801,18 @@ describe(reveal("e15aUlBR"), () => {
     const endpoint = resolveDaemonEndpoint({ configDir });
     const target = testTarget();
     const transports: FakeTransport[] = [];
-    const safeFetch = createDaemonFetch([]);
+    const logoutUrls: string[] = [];
+    const safeFetch = createDaemonFetch(logoutUrls);
     let releaseLogout: () => void = () => {};
     let logoutCalls = 0;
+    let failNextLogout = true;
     class DeferredLogoutClient extends ChatClient {
       override logout(): Promise<void> {
         logoutCalls += 1;
+        if (failNextLogout) {
+          failNextLogout = false;
+          return Promise.reject(new Error("logout failed"));
+        }
         return new Promise<void>((resolve) => {
           releaseLogout = () => {
             releaseLogout = () => {};
@@ -840,30 +847,173 @@ describe(reveal("e15aUlBR"), () => {
         () => transports.length === 1 && transports[0]!.started,
         "Session wurde nicht gestartet",
       );
+      // fehlgeschlagener logout entfernt die session nicht; sie bleibt nutzbar
+      const failedLogout = connection.request("session.logout").then(
+        () => "ok",
+        () => "failed",
+      );
+      expect(await failedLogout).toBe("failed");
+      expect(logoutCalls).toBe(1);
+      expect(server.getActiveClient()).not.toBeNull();
+      expect(transports[0]!.closed).toBe(false);
+      const infoAfterFailure = await connection.request("session.info").then(
+        () => "ok",
+        () => "failed",
+      );
+      expect(infoAfterFailure).toBe("ok");
+
+      // waehrend eines laufenden logout bleibt die session aktiv
       const logoutOutcome = connection.request("session.logout").then(
         () => "ok",
         () => "failed",
       );
       await waitFor(
-        () => logoutCalls === 1 && server!.getActiveClient() === null,
-        "Session wurde nicht sofort entfernt",
+        () => logoutCalls === 2 && server!.getActiveClient() !== null,
+        "Session wurde zu frueh entfernt",
       );
       const infoOutcome = await Promise.race([
         connection.request("session.info").then(
           () => "ok",
-          (error: unknown) =>
-            error instanceof Error ? error.message : "error",
+          () => "failed",
         ),
         sleep(300).then(() => "blocked"),
       ]);
-      expect(infoOutcome).toBe("no-session");
-      expect(logoutCalls).toBe(1);
+      expect(infoOutcome).toBe("ok");
+      expect(transports[0]!.closed).toBe(false);
       releaseLogout();
       expect(await logoutOutcome).toBe("ok");
+      expect(server.getActiveClient()).toBeNull();
+      expect(transports[0]!.closed).toBe(true);
+      expect(logoutUrls).toHaveLength(1);
     } finally {
       releaseLogout();
       connection?.close();
       await server?.stop().catch(() => {});
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  test(reveal("TVpcUFFRWlxLH1FeXFcfTVpPU15cWh9RSktFSx9YWkxPWlZcV1pNS1pMH09eTExIUE1LH1BXUVofU1BYUEpL"), async () => {
+    const configDir = uniqueConfigDir("reconnect");
+    mkdirSync(configDir, { recursive: true });
+    const endpoint = resolveDaemonEndpoint({ configDir });
+    const target = testTarget();
+    const transports: FakeTransport[] = [];
+    const clients: ChatClient[] = [];
+    const clientOptions: ChatClientOptions[] = [];
+    const loginCalls: LoginOptions[] = [];
+    let invalidateCalls = 0;
+    const logoutUrls: string[] = [];
+    const safeFetch = createDaemonFetch(logoutUrls);
+    const freshSession: SpinSession = {
+      ...TEST_SESSION,
+      session: "fresh-session-DEF9876543210",
+      secret: "fedcba9876543210fedcba9876543210",
+    };
+    const privacySettings = {
+      acceptMode: "friends" as const,
+      limitDialogs: true,
+      maxDialogs: "8",
+      sendRejectNotification: false,
+      rejectMessage: "nope",
+    };
+    const autoAwaySettings = {
+      enabled: true,
+      message: "away now",
+    };
+    const clientFactory = (options: ChatClientOptions): ChatClient => {
+      clientOptions.push(options);
+      const client = new ChatClient({
+        ...options,
+        fetchImpl: options.fetchImpl ?? safeFetch,
+        transportFactory: (transportOptions) => {
+          const transport = new FakeTransport(transportOptions);
+          transports.push(transport);
+          return transport;
+        },
+      });
+      clients.push(client);
+      return client;
+    };
+    const server = await startDaemonServer({
+      endpoint,
+      clientFactory,
+      loginFn: async (options) => {
+        loginCalls.push(options);
+        return freshSession;
+      },
+      invalidateSessionFn: async () => {
+        invalidateCalls += 1;
+      },
+    });
+    let connection: DaemonConnection | null = null;
+    try {
+      connection = await DaemonConnection.connect(endpoint, "attach");
+      const remote = new RemoteChatClient({
+        connection,
+        target,
+        session: TEST_SESSION,
+        password: "test-password",
+        maxEntriesPerView: 50,
+        rejoinOnIdle: true,
+        showAwayBackMessages: false,
+      });
+      remote.connect();
+      await waitFor(
+        () => transports.length === 1 && transports[0]!.started,
+        "Session wurde nicht gestartet",
+      );
+      const originalTransport = transports[0]!;
+      originalTransport.connect();
+      await waitFor(
+        () => remote.getState().connection.status === "connected",
+        "Session wurde nicht verbunden",
+      );
+
+      remote.setPrivacySettings(privacySettings);
+      remote.setAutoAwaySettings(autoAwaySettings);
+      remote.setMaxEntriesPerView(40);
+      remote.setRejoinOnIdle(false);
+      remote.setShowAwayBackMessages(true);
+
+      originalTransport.disconnect(reveal("fA=="));
+      await waitFor(
+        () => remote.getState().connection.status === "error",
+        "Replace wurde nicht als Verbindungsfehler sichtbar",
+      );
+      expect(originalTransport.closed).toBe(true);
+
+      await remote.reconnect();
+      expect(loginCalls).toHaveLength(1);
+      expect(loginCalls[0]!.user).toBe(TEST_SESSION.username);
+      expect(loginCalls[0]!.password).toBe("test-password");
+      expect(loginCalls[0]!.target.id).toBe(target.id);
+      expect(invalidateCalls).toBe(0);
+      expect(logoutUrls).toEqual([]);
+      expect(transports).toHaveLength(2);
+      expect(transports[1]!.started).toBe(true);
+      expect(originalTransport.sent).not.toContain(reveal("Wg=="));
+      expect(clients[0]!.getState().connection.status).toBe("disconnected");
+      expect(server.getActiveClient()).toBe(clients[1]!);
+      expect(clientOptions[1]!.maxEntriesPerView).toBe(40);
+      expect(clientOptions[1]!.rejoinOnIdle).toBe(false);
+      expect(clientOptions[1]!.showAwayBackMessages).toBe(true);
+      expect(clientOptions[1]!.privacy).toEqual(privacySettings);
+      expect(clientOptions[1]!.autoAway).toEqual(autoAwaySettings);
+      expect(remote.getSessionDetails().session).toBe(freshSession.session);
+      expect(remote.getSessionDetails().secret).toBe(freshSession.secret);
+
+      const nextTransport = transports[1]!;
+      nextTransport.connect();
+      await waitFor(
+        () => remote.getState().connection.status === "connected",
+        "Neue Session wurde nicht verbunden",
+      );
+      expect(remote.getSessionDetails().session).toBe(freshSession.session);
+      expect(logoutUrls).toEqual([]);
+    } finally {
+      connection?.close();
+      await server.stop().catch(() => {});
       rmSync(configDir, { recursive: true, force: true });
     }
   });

@@ -17,9 +17,15 @@ import type {
   SettingsStore,
 } from "../src/app/persistence";
 import { en, setLocale, type LocaleCode } from "../src/i18n";
-import type { ChatClientOptions } from "../src/spinchat/chat/client";
+import type {
+  ChatClient,
+  ChatClientContract,
+  ChatClientOptions,
+} from "../src/spinchat/chat/client";
 import {
+  closeDialogCommand,
   dialogSayCommand,
+  leaveRoomCommand,
   roomSayCommand,
 } from "../src/spinchat/chat/protocol";
 import {
@@ -116,6 +122,25 @@ function locateExactSpan(frame: CapturedFrame, text: string): Point {
     }
   }
   throw new Error(`Exakter Text nicht im Frame gefunden: ${text}`);
+}
+
+function locateCloseOnRow(frame: CapturedFrame, label: string): Point {
+  const anchor = locateSpan(frame, label, 110);
+  const line = frame.lines[anchor.y];
+  if (!line) throw new Error(`Zeile nicht gefunden: ${label}`);
+  let x = 0;
+  for (const span of line.spans) {
+    const index = span.text.indexOf("×");
+    if (index >= 0) {
+      const prefix = Array.from(span.text.slice(0, index)).reduce(
+        (width, char) => width + Bun.stringWidth(char),
+        0,
+      );
+      return { x: x + prefix, y: anchor.y };
+    }
+    x += span.width > 0 ? span.width : Array.from(span.text).length;
+  }
+  throw new Error(`Schliessen-Icon nicht in Zeile gefunden: ${label}`);
 }
 
 function hasExactSpan(frame: CapturedFrame, text: string): boolean {
@@ -766,6 +791,52 @@ describe(reveal("aVpNXVZRW0pRWExZWldTWk0="), () => {
       await h.setup.dispose();
     }
   });
+
+  test(reveal("TVpcUFFRWlxLH1BXUVofT15MTEhQTUsfUUpLRUsfXFNWWlFLH01aXFBRUVpcSx9KUVsfUlpTW1pLH1laV1NaUVtaH0VKWF5RWExbXktaUQ=="), async () => {
+    const loginCalls: LoginOptions[] = [];
+    let reconnectCalls = 0;
+    const h = await renderChat({
+      loginFn: async (options) => {
+        loginCalls.push(options);
+        throw new Error("login not expected");
+      },
+      decorateClient: (client) =>
+        new Proxy(client, {
+          get(target, property) {
+            if (property === "reconnect") {
+              return async () => {
+                reconnectCalls += 1;
+                throw new Error("credentials-required");
+              };
+            }
+            const value = Reflect.get(target, property, target);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        }) as ChatClientContract,
+    });
+    try {
+      h.transport.disconnect(reveal("fA=="));
+      await waitUntil(
+        h.setup,
+        () => frameHas(h.frame(), en["connection.error.secondWindowTitle"]),
+        "Session-replaced-Overlay fehlt",
+      );
+      const reconnectHit = locateExactSpan(
+        h.spans(),
+        en["connection.error.reconnect"],
+      );
+      await h.setup.mockMouse.click(reconnectHit.x, reconnectHit.y, 0);
+      await waitUntil(
+        h.setup,
+        () => frameHas(h.frame(), en["home.credentialsRequired"]),
+        "Hinweis auf fehlende Zugangsdaten fehlt",
+      );
+      expect(reconnectCalls).toBe(1);
+      expect(loginCalls).toHaveLength(0);
+    } finally {
+      await h.setup.dispose();
+    }
+  });
 });
 
 
@@ -783,10 +854,13 @@ interface RenderChatOptions {
   channelsLoader?: ChannelsLoader;
   onDetach?: () => void;
   onShutdownBackend?: () => void | Promise<void>;
+  loginFn?: (options: LoginOptions) => Promise<SpinSession>;
+  decorateClient?: (client: ChatClient) => ChatClientContract;
 }
 
 async function renderChat(options: RenderChatOptions = {}) {
   const logoutUrls: string[] = [];
+  let logoutStatus = 302;
   const fetchImpl = (async (input: string | URL | Request) => {
     const url =
       typeof input === "string"
@@ -796,7 +870,7 @@ async function renderChat(options: RenderChatOptions = {}) {
           : input.url;
     if (new URL(url).pathname === reveal("EFNQWFBKSw==")) {
       logoutUrls.push(url);
-      return new Response(null, { status: 302 });
+      return new Response(null, { status: logoutStatus });
     }
     return new Response("not found", { status: 404 });
   }) as unknown as typeof fetch;
@@ -818,12 +892,16 @@ async function renderChat(options: RenderChatOptions = {}) {
 
   const settingsStore = options.settingsStore ?? createMemorySettingsStore();
   let exits = 0;
+  const chatClient = options.decorateClient
+    ? options.decorateClient(harness.client)
+    : harness.client;
   const setup = await testRender(
     () => (
       <App
-        client={harness.client}
+        client={chatClient}
         initialLocale={options.locale}
         settingsStore={settingsStore}
+        loginFn={options.loginFn}
         updateService={
           options.updateService === undefined ? null : options.updateService
         }
@@ -874,6 +952,9 @@ async function renderChat(options: RenderChatOptions = {}) {
     settingsStore,
     settle,
     submit,
+    setLogoutStatus(status: number) {
+      logoutStatus = status;
+    },
     get exitCount() {
       return exits;
     },
@@ -990,12 +1071,12 @@ describe(reveal("fFBST1BMWk0fGR9sU15MVxJpUE1MXFdT/JtYWg=="), () => {
         kind: "dialog",
         id: "alice",
       });
-      expect(frameHas(h.frame(), ":~/private/alice")).toBe(true);
+      expect(frameHas(h.frame(), "Tester@spin.de:~/dialogs/alice$")).toBe(true);
 
       h.setup.mockInput.pressKey("\x1b[9;5u");
       await h.settle();
       expect(h.client.getState().activeView).toBeNull();
-      expect(frameHas(h.frame(), ":~/console")).toBe(true);
+      expect(frameHas(h.frame(), "Tester@spin.de:~$")).toBe(true);
 
       h.setup.mockInput.pressKey("\x1b[9;5u");
       await h.settle();
@@ -1014,6 +1095,16 @@ describe(reveal("fFBST1BMWk0fGR9sU15MVxJpUE1MXFdT/JtYWg=="), () => {
         kind: "room",
         id: "lobby",
       });
+      expect(frameHas(h.frame(), "Tester@spin.de:~/rooms/lobby#")).toBe(true);
+    } finally {
+      await h.setup.dispose();
+    }
+  });
+
+  test(reveal("d1peW1pNEm9NUFJPSwUfbV5KUh9RSktFSx97UFNTXk0fUFdRWh9yUFtaTV5LVlBRTE1aXFdLWg=="), async () => {
+    const h = await renderChat({ rights: 1 });
+    try {
+      expect(frameHas(h.frame(), "Tester@spin.de:~/rooms/lobby$")).toBe(true);
     } finally {
       await h.setup.dispose();
     }
@@ -1159,6 +1250,97 @@ describe(reveal("bFZbWl1eTR8ZH31aUUpLRVpNUlpR/IM="), () => {
       expect(h.client.getState().rooms.quiet!.unread).toBe(0);
       expect(frameHas(h.frame(), reveal("HE5KVlpLHxcNFg=="))).toBe(false);
       expect(frameHas(h.frame(), "@bob (2)")).toBe(true);
+    } finally {
+      await h.setup.dispose();
+    }
+  });
+
+  test(reveal("bFZbWl1eTR9MXFdTVlpMTEsfbV5KUh9KUVsfe1ZeU1BYH09aTR/8qA=="), async () => {
+    const h = await renderChat({ width: 140, height: 36 });
+    try {
+      h.client.openDialog("Alice");
+      h.client.selectConsole();
+      h.transport.clearSent();
+      await h.settle();
+
+      const lines = h.frame().split("\n");
+      expect(lines.filter((line) => line.includes("×"))).toHaveLength(2);
+      const consoleLine = lines.find((line) => line.includes("$console"));
+      expect(consoleLine).toBeDefined();
+      expect(consoleLine).not.toContain("×");
+
+      const roomClose = locateCloseOnRow(h.spans(), "lobby");
+      await h.setup.mockMouse.click(roomClose.x, roomClose.y, 0);
+      await h.settle();
+      expect(h.client.getState().roomOrder).toEqual([]);
+      expect(h.client.getState().dialogOrder).toEqual(["alice"]);
+      expect(h.transport.sent).toContain(leaveRoomCommand("lobby"));
+      expect(h.client.getState().activeView).toBeNull();
+
+      h.transport.clearSent();
+      const dialogClose = locateCloseOnRow(h.spans(), "alice");
+      await h.setup.mockMouse.click(dialogClose.x, dialogClose.y, 0);
+      await h.settle();
+      expect(h.client.getState().dialogOrder).toEqual([]);
+      expect(h.transport.sent).toContain(closeDialogCommand("Alice"));
+      expect(h.client.getState().activeView).toBeNull();
+    } finally {
+      await h.setup.dispose();
+    }
+  });
+
+  test(reveal("bFZbWl1eTRJ9Wk1aVlxXWh9UU15PT1pRH0xWXFcfRUofSlFbH0VaVlhaUR9+VEtWSVZLXlpLH1ZSH2tWS1pT"), async () => {
+    const h = await renderChat({ width: 140, height: 36 });
+    try {
+      const sidebarHas = (needle: string) =>
+        h
+          .frame()
+          .split("\n")
+          .some((line) => frameHas(line.slice(110), needle));
+
+      h.client.openDialog("Bob");
+      h.client.selectRoom("lobby");
+      await h.settle();
+      expect(sidebarHas("#lobby")).toBe(true);
+      expect(sidebarHas("@bob")).toBe(true);
+
+      const roomsHit = locateSpan(h.spans(), en["sidebar.rooms"], 110);
+      await h.setup.mockMouse.click(roomsHit.x, roomsHit.y, 0);
+      await h.settle();
+      expect(sidebarHas("#lobby")).toBe(false);
+      expect(sidebarHas(en["sidebar.rooms"])).toBe(true);
+
+      const dialogsHit = locateSpan(h.spans(), en["sidebar.dialogs"], 110);
+      await h.setup.mockMouse.click(dialogsHit.x, dialogsHit.y, 0);
+      await h.settle();
+      expect(sidebarHas("@bob")).toBe(false);
+      expect(sidebarHas(en["sidebar.dialogs"])).toBe(true);
+
+      h.client.joinRoom("quiet");
+      h.transport.joinAsSelf("quiet");
+      h.client.selectRoom("lobby");
+      await h.settle();
+      h.transport.say("quiet", "Alice", "Hey Tester");
+      h.transport.line(reveal("V31QXRwPHA8cXhxXWlNTUA=="));
+      h.transport.line(reveal("V31QXRwPHA8cXhxeWF5WUQ=="));
+      await h.settle();
+
+      expect(h.client.getState().rooms.quiet!.mentions).toBe(1);
+      expect(h.client.getState().dialogs.bob!.unread).toBe(2);
+      expect(sidebarHas("#quiet")).toBe(false);
+      expect(sidebarHas("@bob")).toBe(false);
+      expect(sidebarHas(en["sidebar.rooms"])).toBe(true);
+      expect(sidebarHas(en["sidebar.dialogs"])).toBe(true);
+
+      await h.setup.mockMouse.click(dialogsHit.x, dialogsHit.y, 0);
+      await h.settle();
+      expect(sidebarHas("@bob (2)")).toBe(true);
+      expect(sidebarHas("#quiet")).toBe(false);
+
+      await h.setup.mockMouse.click(roomsHit.x, roomsHit.y, 0);
+      await h.settle();
+      expect(sidebarHas("#quiet (1)")).toBe(true);
+      expect(sidebarHas("@bob (2)")).toBe(true);
     } finally {
       await h.setup.dispose();
     }
@@ -1351,8 +1533,8 @@ describe(reveal("cElaTVNeRkwfGR99WllaV1Na"), () => {
       expect(frameHas(h.frame(), "Slash commands")).toBe(false);
 
       await h.submit("/session");
-      const sessionHint = locateSpan(h.spans(), en["session.hint"]);
-      await h.setup.mockMouse.click(sessionHint.x, sessionHint.y, 0);
+      const sessionEsc = locateExactSpan(h.spans(), en["common.esc"]);
+      await h.setup.mockMouse.click(sessionEsc.x, sessionEsc.y, 0);
       await h.settle();
       expect(boxHas(h.frame(), "Session details")).toBe(false);
     } finally {
@@ -1525,6 +1707,146 @@ describe(reveal("cElaTVNeRkwfGR99WllaV1Na"), () => {
     }
   });
 
+  test(reveal("a1pST1NeS1pMH0teXR9aW1ZLTBMfT01aSVZaSEwTH09aTUxWTEtMH15RWx9NWlFbWk1MH1xKTEtQUh9LWlJPU15LWkw="), async () => {
+    const settingsStore = createMemorySettingsStore();
+    const h = await renderChat({
+      width: 140,
+      height: 40,
+      locale: "en",
+      settingsStore,
+    });
+    try {
+      await h.submit("/settings");
+      for (let i = 0; i < 4; i += 1) {
+        h.setup.mockInput.pressTab();
+      }
+      await h.settle();
+      let frame = h.frame();
+      expect(frameHas(frame, "Templates")).toBe(true);
+      expect(frameHas(frame, "Nickname")).toBe(true);
+      expect(frameHas(frame, "Variables: ${user}")).toBe(true);
+      expect(frameHas(frame, "Preview: <Alice>")).toBe(true);
+
+      h.setup.mockInput.pressEnter();
+      await h.settle();
+      for (let i = 0; i < 9; i += 1) {
+        h.setup.mockInput.pressBackspace();
+      }
+      await h.settle();
+      await h.setup.mockInput.typeText("${user}");
+      await h.settle();
+      expect(frameHas(h.frame(), "Preview: Alice")).toBe(true);
+      h.setup.mockInput.pressEnter();
+      await h.settle();
+      expect(settingsStore.get().profiles.tester?.templates).toEqual({
+        nickname: "${user}",
+      });
+      expect(frameHas(h.frame(), "Preview: Alice")).toBe(true);
+
+      h.setup.mockInput.pressBackspace();
+      await h.settle();
+      expect(settingsStore.get().profiles.tester?.templates).toBeUndefined();
+      expect(frameHas(h.frame(), "Preview: <Alice>")).toBe(true);
+
+      for (let i = 0; i < 4; i += 1) {
+        h.setup.mockInput.pressArrow("down");
+      }
+      await h.settle();
+      frame = h.frame();
+      expect(frameHas(frame, "User joins room")).toBe(true);
+      expect(
+        frameHas(frame, "Variables: ${room}, ${nick}, ${user}"),
+      ).toBe(true);
+      expect(
+        frameHas(frame, "Preview: [<Alice> joined the room.]"),
+      ).toBe(true);
+
+      h.setup.mockInput.pressEnter();
+      await h.settle();
+      for (let i = 0; i < 26; i += 1) {
+        h.setup.mockInput.pressBackspace();
+      }
+      await h.settle();
+      await h.setup.mockInput.typeText(
+        "[User ${user} joined channel #${room}.]",
+      );
+      await h.settle();
+      expect(
+        frameHas(h.frame(), "Preview: [User <Alice> joined channel #lobby.]"),
+      ).toBe(true);
+      h.setup.mockInput.pressEnter();
+      await h.settle();
+      expect(settingsStore.get().profiles.tester?.templates).toEqual({
+        "room.userJoined": "[User ${user} joined channel #${room}.]",
+      });
+
+      await pressEscape(h.setup);
+      h.transport.joinUser("lobby", "*Velinelle*");
+      await h.settle();
+      expect(
+        frameHas(h.frame(), "[User <*Velinelle*> joined channel #lobby.]"),
+      ).toBe(true);
+    } finally {
+      await h.setup.dispose();
+    }
+  });
+
+  test(reveal("fEpMS1BSH0taUk9TXktaTB9NWlFbWk0fTF5ZWlNGH15RWx9ZUE1SXksfcVBIH29TXkZWUVgfUEpLT0pL"), async () => {
+    const track: SpotifyNowPlaying = {
+      title: "Song",
+      artist: "Artist",
+      paused: false,
+    };
+    const nowPlayingService: SpotifyNowPlayingService = {
+      current: async () => track,
+      login: async () => {},
+      logout: async () => {},
+    };
+    const settingsStore = createMemorySettingsStore({
+      profiles: {
+        tester: {
+          templates: {
+            "room.userJoined": "[User ${user} joined channel #${room}.]",
+            "chat.message": "[${nick}] ${text}",
+            "command.np.playing": "${artist} - ${title}",
+          },
+        },
+      },
+    });
+    const h = await renderChat({
+      settingsStore,
+      nowPlayingService,
+      locale: "en",
+    });
+    try {
+      h.transport.joinUser("lobby", "Alice");
+      await h.settle();
+      expect(
+        frameHas(h.frame(), "[User <Alice> joined channel #lobby.]"),
+      ).toBe(true);
+
+      h.transport.say(
+        "lobby",
+        "Alice",
+        "[b] <i> `code` #tag [x] ${user}",
+      );
+      await h.settle();
+      expect(
+        frameHas(
+          h.frame(),
+          "<Alice> │ [<Alice>] [b] <i> `code` #tag [x] ${user}",
+        ),
+      ).toBe(true);
+
+      await h.submit("/np");
+      expect(h.transport.sent).toEqual([
+        roomSayCommand("lobby", "Artist - Song", 0),
+      ]);
+    } finally {
+      await h.setup.dispose();
+    }
+  });
+
   test(reveal("EEtXWlJaH0pRWx8QU15RWB9IWlxXTFpTUR9rV1pSWh9KUVsfbE9NXlxXWg=="), async () => {
     const h = await renderChat();
     try {
@@ -1665,6 +1987,67 @@ describe(reveal("cElaTVNeRkwfGR99WllaV1Na"), () => {
       expect(h.exitCount).toBe(0);
     } finally {
       await h.setup.dispose();
+    }
+  });
+
+  test(reveal("WVpXU1haTFxXU15YWlFaTR9TUFhQSksfSlFbH05KVksfU15MTFpRH1taUR9cU1ZaUUsfUFlZWlE="), async () => {
+    const h = await renderChat();
+    try {
+      h.setLogoutStatus(503);
+      await h.submit("/logout");
+      await waitUntil(
+        h.setup,
+        () => frameHas(h.frame(), en["chat.logoutFailed"]),
+        "Hinweis auf fehlgeschlagenen Logout fehlt",
+      );
+      expect(h.exitCount).toBe(0);
+      expect(h.transport.closed).toBe(false);
+      expect(h.transport.sent).toEqual([]);
+      expect(h.client.getState().connection.status).toBe("connected");
+      expect(h.logoutUrls).toHaveLength(1);
+
+      h.setLogoutStatus(302);
+      await h.submit("/logout");
+      await waitUntil(
+        h.setup,
+        () => frameHas(h.frame(), "Type a command"),
+        "Rueckkehr zum Start-Screen fehlt",
+      );
+      expect(h.transport.closed).toBe(true);
+      expect(h.transport.sent).toEqual([reveal("Wg==")]);
+      expect(h.logoutUrls).toHaveLength(2);
+      expect(h.exitCount).toBe(0);
+    } finally {
+      await h.setup.dispose();
+    }
+
+    const quit = await renderChat();
+    try {
+      quit.setLogoutStatus(503);
+      await quit.submit("/quit");
+      await waitUntil(
+        quit.setup,
+        () => frameHas(quit.frame(), en["chat.logoutFailed"]),
+        "Hinweis auf fehlgeschlagenen Quit fehlt",
+      );
+      expect(quit.exitCount).toBe(0);
+      expect(quit.transport.closed).toBe(false);
+      expect(quit.transport.sent).toEqual([]);
+      expect(quit.client.getState().connection.status).toBe("connected");
+      expect(quit.logoutUrls).toHaveLength(1);
+
+      quit.setLogoutStatus(302);
+      await quit.submit("/quit");
+      await waitUntil(
+        quit.setup,
+        () => quit.exitCount === 1,
+        "Quit nach erfolgreichem Logout fehlt",
+      );
+      expect(quit.transport.closed).toBe(true);
+      expect(quit.transport.sent).toEqual([reveal("Wg==")]);
+      expect(quit.logoutUrls).toHaveLength(2);
+    } finally {
+      await quit.setup.dispose();
     }
   });
 

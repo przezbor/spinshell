@@ -47,6 +47,7 @@ export interface WelcomeMessage {
 export type DaemonAction =
   | "session.start"
   | "session.logout"
+  | "session.reconnect"
   | "session.info"
   | "shutdown"
   | "shutdownIfIdle"

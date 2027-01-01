@@ -14,6 +14,13 @@ import {
 } from "../theme";
 import { SettingsOverlay } from "./Overlays";
 import {
+  TEMPLATE_DEFINITIONS,
+  resolveTemplate,
+  updateTemplateOverride,
+  type TemplateId,
+  type TemplateOverrides,
+} from "./templates";
+import {
   DEFAULT_CHAT_BUFFER_LIMIT,
   DEFAULT_IMAGE_PROTOCOL,
   DEFAULT_PRIVACY_SETTINGS,
@@ -88,6 +95,8 @@ export interface SettingsControllerOptions {
   onColorOverrides?(overrides: ColorOverrides): void;
   privacySettings?: PrivacySettings;
   onPrivacySettings?(settings: PrivacySettings): void;
+  templateOverrides?: TemplateOverrides;
+  onTemplateOverrides?(overrides: TemplateOverrides): void;
   onLocaleChange?(code: LocaleCode): LocaleCode;
 }
 
@@ -106,10 +115,16 @@ export function createSettingsController(options: SettingsControllerOptions) {
     createSignal<ColorSettingId | null>(null);
   const [colorInput, setColorInput] = createSignal("");
   const [colorInputError, setColorInputError] = createSignal(false);
+  const [templateIndex, setTemplateIndex] = createSignal(0);
+  const [editingTemplateId, setEditingTemplateId] =
+    createSignal<TemplateId | null>(null);
+  const [templateInput, setTemplateInput] = createSignal("");
 
   const privacySettings = (): PrivacySettings =>
     options.privacySettings ?? DEFAULT_PRIVACY_SETTINGS;
   const colorOverrides = (): ColorOverrides => options.colorOverrides ?? {};
+  const templateOverrides = (): TemplateOverrides =>
+    options.templateOverrides ?? {};
   const textFormatting = (): TextFormatting =>
     options.textFormatting ?? DEFAULT_TEXT_FORMATTING;
 
@@ -128,24 +143,33 @@ export function createSettingsController(options: SettingsControllerOptions) {
     setColorInputError(false);
   };
 
+  const cancelTemplateEdit = () => {
+    setEditingTemplateId(null);
+    setTemplateInput("");
+  };
+
   const open = () => {
     setSettingsIndex(0);
     setSettingsTab("general");
     setColorIndex(0);
     setFormatIndex(0);
     setPrivacyIndex(0);
+    setTemplateIndex(0);
     cancelPrivacyEdit();
     cancelColorEdit();
+    cancelTemplateEdit();
   };
 
   const close = () => {
     cancelPrivacyEdit();
     cancelColorEdit();
+    cancelTemplateEdit();
   };
 
   const changeSettingsTab = (tab: SettingsTab) => {
     cancelPrivacyEdit();
     cancelColorEdit();
+    cancelTemplateEdit();
     setSettingsTab(tab);
   };
 
@@ -484,8 +508,57 @@ export function createSettingsController(options: SettingsControllerOptions) {
     cancelColorEdit();
   };
 
+  const selectedTemplateRow = () =>
+    Math.max(0, Math.min(templateIndex(), TEMPLATE_DEFINITIONS.length - 1));
+
+  const selectedTemplateDefinition = () =>
+    TEMPLATE_DEFINITIONS[selectedTemplateRow()] ?? null;
+
+  const beginTemplateEdit = (id: TemplateId) => {
+    setEditingTemplateId(id);
+    setTemplateInput(resolveTemplate(id, templateOverrides()));
+  };
+
+  const handleTemplateInput = (value: string) => {
+    setTemplateInput(value);
+  };
+
+  const commitTemplateEdit = () => {
+    const id = editingTemplateId();
+    if (!id) return;
+    options.onTemplateOverrides?.(
+      updateTemplateOverride(templateOverrides(), id, templateInput()),
+    );
+    cancelTemplateEdit();
+  };
+
+  const resetTemplate = (id: TemplateId) => {
+    const current = templateOverrides();
+    if (!(id in current)) return;
+    const next: TemplateOverrides = { ...current };
+    delete next[id];
+    options.onTemplateOverrides?.(next);
+  };
+
 
   const handleKey = (key: KeyEvent, closeOverlay: () => void) => {
+    if (editingTemplateId() !== null) {
+      if (key.name === "escape") {
+        key.preventDefault();
+        cancelTemplateEdit();
+        return;
+      }
+      if (isEnterKey(key)) {
+        key.preventDefault();
+        commitTemplateEdit();
+        return;
+      }
+      if (key.name === "tab") {
+        key.preventDefault();
+        return;
+      }
+      return;
+    }
     if (editingPrivacyId() !== null) {
       if (key.name === "escape") {
         key.preventDefault();
@@ -607,6 +680,30 @@ export function createSettingsController(options: SettingsControllerOptions) {
       return;
     }
 
+    if (settingsTab() === "templates") {
+      if (key.name === "up" || key.name === "down") {
+        key.preventDefault();
+        const direction = key.name === "up" ? -1 : 1;
+        setTemplateIndex((current) =>
+          cycleIndex(current, TEMPLATE_DEFINITIONS.length, direction),
+        );
+        return;
+      }
+      const definition = selectedTemplateDefinition();
+      if (!definition) return;
+      if (isEnterKey(key)) {
+        key.preventDefault();
+        beginTemplateEdit(definition.id);
+        return;
+      }
+      if (key.name === "backspace" || key.name === "delete") {
+        key.preventDefault();
+        resetTemplate(definition.id);
+        return;
+      }
+      return;
+    }
+
     if (settingsTab() === "colors") {
       if (key.name === "up" || key.name === "down") {
         key.preventDefault();
@@ -686,6 +783,11 @@ export function createSettingsController(options: SettingsControllerOptions) {
       options.transparentBackground ?? false,
     colorOverrides,
     privacySettings,
+    templateOverrides,
+    templateIndex,
+    setTemplateIndex,
+    editingTemplateId,
+    templateInput,
     changeSetting,
     changeTextFormat,
     changeColor,
@@ -702,6 +804,11 @@ export function createSettingsController(options: SettingsControllerOptions) {
     handleColorInput,
     commitColorEdit,
     cancelColorEdit,
+    beginTemplateEdit,
+    handleTemplateInput,
+    commitTemplateEdit,
+    cancelTemplateEdit,
+    resetTemplate,
   };
 }
 
@@ -762,6 +869,16 @@ export function SettingsControllerOverlay(props: {
       onColorInput={controller.handleColorInput}
       onCommitColorEdit={controller.commitColorEdit}
       onCancelColorEdit={controller.cancelColorEdit}
+      templateOverrides={controller.templateOverrides()}
+      templateIndex={controller.templateIndex()}
+      editingTemplateId={controller.editingTemplateId()}
+      templateInput={controller.templateInput()}
+      onTemplateSelect={controller.setTemplateIndex}
+      onBeginTemplateEdit={controller.beginTemplateEdit}
+      onTemplateInput={controller.handleTemplateInput}
+      onCommitTemplateEdit={controller.commitTemplateEdit}
+      onCancelTemplateEdit={controller.cancelTemplateEdit}
+      onTemplateReset={controller.resetTemplate}
     />
   );
 }

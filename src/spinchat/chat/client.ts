@@ -219,6 +219,9 @@ export interface ChatClientContract {
   connect(): void;
   close(): void;
   logout(): Promise<void>;
+  // optional: proxy-clients mit daemon-gebundener session koennen die verbindung
+  // ohne erneute passworteingabe neu aufbauen.
+  reconnect?(): Promise<void>;
   subscribe(listener: () => void): () => void;
   getState(): ChatState;
   getConnectionStatus(): ConnectionStatus;
@@ -562,40 +565,56 @@ export class ChatClient implements ChatClientContract {
     this.listeners.clear();
   }
 
-  // session abmelden: chat-verbindung geordnet trennen (wartet auf serverbestaetigung
-  // und stream-ende), danach die web-session genau einmal ueber den abmelde-link
-  // ungueltig machen. keine wiederholungen; ein spaeteres close() bricht einen laufenden
-  // request ab und beendet einen offenen vorgang sofort.
+  // session abmelden: zuerst die web-session genau einmal ueber den abmelde-link
+  // ungueltig machen; erst danach die chat-verbindung geordnet trennen und den client
+  // schliessen. keine wiederholungen; bei einem fehler bleibt der client offen, damit
+  // ein erneuter versuch moeglich ist. ein spaeteres close() bricht einen laufenden
+  // request ab und beendet den vorgang.
   logout(): Promise<void> {
     if (this.logoutPromise) return this.logoutPromise;
     this.loggingOut = true;
     this.closedByUser = true;
-    this.postLoginController?.abort();
-    this.postLoginController = null;
-    this.abortFriendFetch();
-    this.password = undefined;
     const controller = new AbortController();
     this.logoutController = controller;
-    const transport = this.transport;
-    const drop = transport
-      ? transport.drop().catch(() => {
-        })
-      : Promise.resolve();
+    const options: Parameters<typeof invalidateSession>[0] = {
+      target: this.target,
+      session: this.session.session,
+      secret: this.session.secret,
+      signal: controller.signal,
+    };
+    if (this.fetchImpl) options.fetchImpl = this.fetchImpl;
     const run = (async () => {
-      await drop;
-      if (controller.signal.aborted) return;
-      const options: Parameters<typeof invalidateSession>[0] = {
-        target: this.target,
-        session: this.session.session,
-        secret: this.session.secret,
-        signal: controller.signal,
-      };
-      if (this.fetchImpl) options.fetchImpl = this.fetchImpl;
-      await invalidateSession(options);
-    })().finally(() => {
+      try {
+        await invalidateSession(options);
+      } catch (error) {
+        if (controller.signal.aborted && this.closed) {
+          if (this.logoutController === controller) {
+            this.logoutController = null;
+          }
+          return;
+        }
+        if (this.logoutController === controller) this.logoutController = null;
+        this.logoutPromise = null;
+        if (!this.closed) {
+          this.loggingOut = false;
+          this.closedByUser = false;
+        }
+        throw error;
+      }
+      if (controller.signal.aborted) {
+        if (this.logoutController === controller) this.logoutController = null;
+        return;
+      }
+      const transport = this.transport;
+      if (transport) {
+        try {
+          await transport.drop();
+        } catch {
+        }
+      }
       if (this.logoutController === controller) this.logoutController = null;
       if (!this.closed) this.close();
-    });
+    })();
     this.logoutPromise = run;
     return run;
   }
@@ -1781,6 +1800,7 @@ export class ChatClient implements ChatClientContract {
           room,
           this.systemEntry(isAway ? "room.userAway" : "room.userBack", {
             nick: event.nick,
+            room: event.room,
           }),
         );
         changed = true;
@@ -1802,11 +1822,15 @@ export class ChatClient implements ChatClientContract {
                 ...this.systemEntry("room.warned.selfReason", {
                   op: event.nick,
                   text: warnText,
+                  room: event.room,
                 }),
                 warning: true,
               }
             : {
-                ...this.systemEntry("room.warned.self", { op: event.nick }),
+                ...this.systemEntry("room.warned.self", {
+                  op: event.nick,
+                  room: event.room,
+                }),
                 warning: true,
               };
       } else if (
@@ -1817,6 +1841,7 @@ export class ChatClient implements ChatClientContract {
           ...this.systemEntry("room.warned.other", {
             user: warned,
             op: event.nick,
+            room: event.room,
           }),
           warning: true,
         };
@@ -1868,7 +1893,7 @@ export class ChatClient implements ChatClientContract {
       room,
       this.systemEntry(
         "room.userJoined",
-        { nick: event.nick },
+        { nick: event.nick, room: event.room },
         "in",
         event.flags ? { [event.nick]: event.flags } : undefined,
         event.nick && event.nick !== "-"
@@ -2032,14 +2057,14 @@ export class ChatClient implements ChatClientContract {
         leaves.length === 1
           ? this.systemEntry(
               "room.userIdle",
-              { nick: first.nick },
+              { nick: first.nick, room: room.name },
               "out",
               nickStatuses,
               nickRights,
             )
           : this.systemEntry(
               "room.usersIdle",
-              { nicks: leaves.map((leave) => leave.nick) },
+              { nicks: leaves.map((leave) => leave.nick), room: room.name },
               "out",
               nickStatuses,
               nickRights,
@@ -2135,23 +2160,34 @@ export class ChatClient implements ChatClientContract {
 
     switch (code) {
       case reveal("fg=="):
-        return leaveEntry("room.userLeft", { nick });
+        return leaveEntry("room.userLeft", { nick, room: event.room });
       case reveal("fQ=="):
         return hasBy
-          ? leaveEntry("room.userKickedBy", { nick, by })
-          : leaveEntry("room.userKicked", { nick });
+          ? leaveEntry("room.userKickedBy", {
+              nick,
+              by,
+              room: event.room,
+            })
+          : leaveEntry("room.userKicked", { nick, room: event.room });
       case reveal("fA=="):
       case reveal("cg=="):
-        return leaveEntry("room.userServerKicked", { nick });
+        return leaveEntry("room.userServerKicked", {
+          nick,
+          room: event.room,
+        });
       case reveal("cw=="):
-        return leaveEntry("room.userIdle", { nick });
+        return leaveEntry("room.userIdle", { nick, room: event.room });
       case reveal("bg=="):
       case reveal("bQ=="):
-        return leaveEntry("room.userLogout", { nick });
+        return leaveEntry("room.userLogout", { nick, room: event.room });
       default:
         return hasBy
-          ? leaveEntry("room.userRemovedBy", { nick, by })
-          : leaveEntry("room.userLeft", { nick });
+          ? leaveEntry("room.userRemovedBy", {
+              nick,
+              by,
+              room: event.room,
+            })
+          : leaveEntry("room.userLeft", { nick, room: event.room });
     }
   }
 
@@ -2256,7 +2292,7 @@ export class ChatClient implements ChatClientContract {
       this.transport?.send(userListCommand(room.name));
     }
 
-    const entry = this.makeRightsEntry(action, event.nick, event.by);
+    const entry = this.makeRightsEntry(action, event.nick, event.by, room.name);
     if (entry) {
       this.appendRoomEntry(room, entry);
     }
@@ -2267,29 +2303,30 @@ export class ChatClient implements ChatClientContract {
     action: string,
     nick: string,
     by: string,
+    room: string,
   ): TranscriptEntry | null {
     const hasBy = by.length > 0 && by !== "-";
     switch (action) {
       case reveal("Xg=="):
         return hasBy
-          ? this.systemEntry("room.rights.op", { nick, by })
-          : this.systemEntry("room.rights.opSystem", { nick });
+          ? this.systemEntry("room.rights.op", { nick, by, room })
+          : this.systemEntry("room.rights.opSystem", { nick, room });
       case reveal("fg=="):
         return hasBy
-          ? this.systemEntry("room.rights.deop", { nick, by })
-          : this.systemEntry("room.rights.deopSystem", { nick });
+          ? this.systemEntry("room.rights.deop", { nick, by, room })
+          : this.systemEntry("room.rights.deopSystem", { nick, room });
       case reveal("fQ=="):
         return hasBy
-          ? this.systemEntry("room.rights.mute", { nick, by })
-          : this.systemEntry("room.rights.muteSystem", { nick });
+          ? this.systemEntry("room.rights.mute", { nick, by, room })
+          : this.systemEntry("room.rights.muteSystem", { nick, room });
       case reveal("XQ=="):
         return hasBy
-          ? this.systemEntry("room.rights.demute", { nick, by })
-          : this.systemEntry("room.rights.demuteSystem", { nick });
+          ? this.systemEntry("room.rights.demute", { nick, by, room })
+          : this.systemEntry("room.rights.demuteSystem", { nick, room });
       case reveal("Ww=="):
         return hasBy
-          ? this.systemEntry("room.rights.deban", { nick, by })
-          : this.systemEntry("room.rights.debanSystem", { nick });
+          ? this.systemEntry("room.rights.deban", { nick, by, room })
+          : this.systemEntry("room.rights.debanSystem", { nick, room });
       default:
         return null;
     }
@@ -2300,11 +2337,19 @@ export class ChatClient implements ChatClientContract {
     if (!room) return;
     let entry: TranscriptEntry | null = null;
     if (code === reveal("UVBMT15S")) {
-      entry = this.systemEntry(reveal("TVBQUhFMS15LSkwRUVBMT15S"));
+      entry = this.systemEntry(reveal("TVBQUhFMS15LSkwRUVBMT15S"), {
+        room: roomName,
+      });
     } else if (code === reveal("UVBLWlJPUE9M")) {
-      entry = this.systemEntry(reveal("TVBQUhFMS15LSkwRUVBLWlJPUE9M"));
+      entry = this.systemEntry(reveal("TVBQUhFMS15LSkwRUVBLWlJPUE9M"), {
+        room: roomName,
+      });
     } else if (code.startsWith(reveal("XEpMS1BS"))) {
-      entry = { ...this.makeEntry({ type: "system" }), text: code.substring(6) };
+      entry = {
+        ...this.makeEntry({ type: "system" }),
+        text: code.substring(6),
+        params: { room: roomName },
+      };
     }
     if (!entry) return;
     this.appendRoomEntry(room, entry);

@@ -52,6 +52,7 @@ import type {
   SidebarPreference,
   TextFormatting,
 } from "./settings";
+import type { TemplateOverrides } from "./templates";
 import { UpdateModal, type UpdateModalView } from "./UpdateModal";
 import type {
   ExistingSessionSummary,
@@ -115,6 +116,8 @@ export interface HomeScreenProps {
   onColorOverrides?(overrides: ColorOverrides): void;
   privacySettings?: PrivacySettings;
   onPrivacySettings?(settings: PrivacySettings): void;
+  templateOverrides?: TemplateOverrides;
+  onTemplateOverrides?(overrides: TemplateOverrides): void;
   existingSessions?: ExistingSessionSummary[];
   update?: HomeUpdateState | null;
   onCheckUpdate?(): Promise<UpdateCheckResult>;

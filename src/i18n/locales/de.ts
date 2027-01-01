@@ -78,8 +78,7 @@ export const de: Locale = {
   "credentials.remember": "Zugangsdaten speichern",
   "credentials.rememberHint": "Leertaste: umschalten · Enter: speichern",
   "credentials.rememberNote": "Lokal verschluesselt gespeichert.",
-  "credentials.hint":
-    "Tab: Feld · ←/→: Netzwerk · Enter: speichern · Esc: schliessen",
+  "credentials.hint": "Tab: Feld · ←/→: Netzwerk · Enter: speichern",
 
   "login.submitting": "Anmeldung laeuft…",
   "login.privacyNote":
@@ -149,6 +148,7 @@ export const de: Locale = {
   "chat.view.room": "Raum",
   "chat.view.dialog": "Dialog",
   "chat.noEntries": "Noch keine Nachrichten.",
+  "chat.logoutFailed": "Abmelden fehlgeschlagen. Die Session ist weiterhin aktiv.",
   "chat.dialog.placeholder": "Privater Dialog mit {nick}.",
   "chat.room.joining": "Betrete Raum {room}…",
 
@@ -162,8 +162,6 @@ export const de: Locale = {
   "room.info.rights.permOp": "Perm-Op",
   "room.info.rights.tempOp": "Temp-Op",
   "room.info.joiningHint": "Warte auf den Serverbeitritt zu Raum {room}…",
-  "room.info.hint": "Esc: schliessen",
-
   "composer.placeholder.room": "Nachricht an #{room}…",
   "composer.placeholder.dialog": "Nachricht an {nick}…",
   "composer.placeholder.none": "Tippe einen Befehl…",
@@ -189,7 +187,6 @@ export const de: Locale = {
   "sidebar.joining": "trete bei…",
   "sidebar.failed": "fehlgeschlagen",
   "sidebar.you": "du",
-  "sidebar.badge.away": "abwesend",
   "sidebar.usersCount.one": "{count} Benutzer",
   "sidebar.usersCount.other": "{count} Benutzer",
 
@@ -424,13 +421,13 @@ export const de: Locale = {
   "palette.title": "Befehle",
   "palette.placeholder": "Tippen zum Filtern der Befehle…",
   "palette.empty": "Keine passenden Befehle",
-  "palette.hint": "↑/↓: auswaehlen · Enter: einfuegen · Esc: schliessen",
+  "palette.hint": "↑/↓: auswaehlen · Enter: einfuegen",
 
   "suggestions.hint": "↑/↓: auswaehlen · Enter: einfuegen · Esc: schliessen",
 
   "picker.tab.emojis": "Emojis",
   "picker.recent.empty": "Noch nichts verwendet.",
-  "picker.hint": "←↑↓→: waehlen · Enter: einfuegen · Esc: schliessen",
+  "picker.hint": "←↑↓→: waehlen · Enter: einfuegen",
 
   "help.title": "Hilfe",
   "help.commands": "Slash-Befehle",
@@ -458,7 +455,7 @@ export const de: Locale = {
   "help.key.scroll.desc": "Transcript scrollen",
   "help.key.quit": "Ctrl+C",
   "help.key.quit.desc": "Client beenden",
-  "help.hint": "Esc: schliessen · Ctrl+P: Befehlspalette",
+  "help.hint": "Ctrl+P: Befehlspalette",
   "help.args": "Argumente",
 
   "session.title": "Session-Daten",
@@ -469,7 +466,6 @@ export const de: Locale = {
   "session.loginUrl": "Browser-Login-Link",
   "session.browserHint":
     "Oeffne diesen Link im Browser und klicke auf den Bestaetigungs-Button. Der Web-Chat bleibt deaktiviert und stoert diesen Client nicht.",
-  "session.hint": "Esc: schliessen",
 
   "spotify.login.title": "Spotify-Anmeldung",
   "spotify.login.info":
@@ -477,13 +473,13 @@ export const de: Locale = {
   "spotify.login.url": "Spotify-Login-Link",
   "spotify.login.browserHint":
     "Falls sich der Browser nicht automatisch geoeffnet hat, nutze den Link oben. Die Anmeldung wird nach der Freigabe automatisch abgeschlossen.",
-  "spotify.login.hint": "Esc: schliessen",
 
   "settings.title": "Einstellungen",
   "settings.subtitle": "Darstellung, Sprache, Layout und Verhalten anpassen.",
   "settings.tab.general": "Allgemein",
   "settings.tab.colors": "Farben",
   "settings.tab.formatting": "Formatierung",
+  "settings.tab.templates": "Vorlagen",
   "settings.theme": "Theme",
   "settings.theme.desc": "Dunkel, hell oder Systemeinstellung",
   "settings.language": "Sprache",
@@ -539,7 +535,7 @@ export const de: Locale = {
   "settings.showAwayBackMessages.desc":
     "Abwesenheits- und Rueckkehr-Meldungen in Raeumen anzeigen",
   "settings.hint":
-    "↑/↓: auswaehlen · ←/→: aendern · Enter: wechseln · Esc: schliessen",
+    "↑/↓: auswaehlen · ←/→: aendern · Enter: wechseln",
   "settings.hint.mouse": "Maus: Wert oder ‹ › anklicken, um zu wechseln",
   "settings.hint.tabs": "Tab / Shift+Tab: Tab wechseln",
 
@@ -597,7 +593,7 @@ export const de: Locale = {
   "settings.privacy.selected": "Ausgewaehlt",
   "settings.privacy.unselected": "Nicht ausgewaehlt",
   "settings.privacy.hint":
-    "Hoch/Runter: waehlen - Links/Rechts: aendern - Enter: wechseln/bearbeiten - Esc: schliessen",
+    "Hoch/Runter: waehlen - Links/Rechts: aendern - Enter: wechseln/bearbeiten",
   "settings.privacy.hint.mouse":
     "Maus: Wert oder < > anklicken, um zu wechseln",
   "settings.privacy.edit": "Bearbeiten: {name}",
@@ -621,12 +617,142 @@ export const de: Locale = {
   "settings.formatting.bold": "Fett",
   "settings.formatting.italic": "Kursiv",
 
+  "settings.templates.subtitle":
+    "Ausgabe von Nicknamen, Chat, Ereignissen und Now Playing anpassen.",
+  "settings.templates.group.general": "Allgemein",
+  "settings.templates.group.chat": "Chat",
+  "settings.templates.group.room": "Raumereignisse",
+  "settings.templates.group.dialog": "Dialogereignisse",
+  "settings.templates.group.connection": "Verbindung",
+  "settings.templates.group.nowPlaying": "Now Playing",
+  "settings.templates.row.nickname": "Nickname",
+  "settings.templates.row.chat.message": "Chat-Nachricht",
+  "settings.templates.row.chat.emote": "Emote",
+  "settings.templates.row.chat.notice": "Hinweis",
+  "settings.templates.row.room.userJoined": "Nutzer betritt Raum",
+  "settings.templates.row.room.userAway": "Nutzer ist abwesend",
+  "settings.templates.row.room.userBack": "Nutzer ist zurueck",
+  "settings.templates.row.room.joinError.D":
+    "Beitrittsfehler: kein Zugang",
+  "settings.templates.row.room.joinError.F":
+    "Beitrittsfehler: gesperrt",
+  "settings.templates.row.room.joinError.G":
+    "Beitrittsfehler: Erstellung deaktiviert",
+  "settings.templates.row.room.joinError.H":
+    "Beitrittsfehler: nur registrierte Nutzer",
+  "settings.templates.row.room.joinError.I":
+    "Beitrittsfehler: nur VIP",
+  "settings.templates.row.room.joinError.J":
+    "Beitrittsfehler: zu viele Raeume",
+  "settings.templates.row.room.joinError.K":
+    "Beitrittsfehler: ungueltiger Raumname",
+  "settings.templates.row.room.joinError.N":
+    "Beitrittsfehler: zu schneller Beitritt",
+  "settings.templates.row.room.joinError.O":
+    "Beitrittsfehler: Account zu neu",
+  "settings.templates.row.room.joinError.P":
+    "Beitrittsfehler: nur Mitglieder",
+  "settings.templates.row.room.joinError.S":
+    "Beitrittsfehler: nicht verfuegbar",
+  "settings.templates.row.room.joinError.T":
+    "Beitrittsfehler: Raum voll",
+  "settings.templates.row.room.joinError.U":
+    "Beitrittsfehler: zu viele Raeume betreten",
+  "settings.templates.row.room.selfLeft": "Du verlaesst Raum",
+  "settings.templates.row.room.selfLogout":
+    "Du verlaesst Raum (Logout)",
+  "settings.templates.row.room.kicked": "Du wirst gekickt",
+  "settings.templates.row.room.kickedBy":
+    "Du wirst von Nutzer gekickt",
+  "settings.templates.row.room.serverKicked":
+    "Du wirst vom Server gekickt",
+  "settings.templates.row.room.selfIdle": "Du verlaesst Raum (idle)",
+  "settings.templates.row.room.selfLeftGeneric":
+    "Du verlaesst Raum (Code)",
+  "settings.templates.row.room.userLeft": "Nutzer verlaesst Raum",
+  "settings.templates.row.room.userLogout":
+    "Nutzer verlaesst Raum (Logout)",
+  "settings.templates.row.room.userKicked":
+    "Nutzer von Operator gekickt",
+  "settings.templates.row.room.userKickedBy": "Nutzer von Nutzer gekickt",
+  "settings.templates.row.room.userServerKicked":
+    "Nutzer vom Server gekickt",
+  "settings.templates.row.room.userIdle":
+    "Nutzer verlaesst Raum (idle)",
+  "settings.templates.row.room.usersIdle":
+    "Nutzer verlassen Raum (idle)",
+  "settings.templates.row.room.userRemovedBy":
+    "Nutzer von Nutzer entfernt",
+  "settings.templates.row.room.rights.op":
+    "Operator vergeben (durch Nutzer)",
+  "settings.templates.row.room.rights.opSystem":
+    "Operator vergeben (System)",
+  "settings.templates.row.room.rights.deop":
+    "Operator entzogen (durch Nutzer)",
+  "settings.templates.row.room.rights.deopSystem":
+    "Operator entzogen (System)",
+  "settings.templates.row.room.rights.mute":
+    "Nutzer stummgeschaltet (durch Nutzer)",
+  "settings.templates.row.room.rights.muteSystem":
+    "Nutzer stummgeschaltet (System)",
+  "settings.templates.row.room.rights.demute":
+    "Stummschaltung aufgehoben (durch Nutzer)",
+  "settings.templates.row.room.rights.demuteSystem":
+    "Stummschaltung aufgehoben (System)",
+  "settings.templates.row.room.rights.deban":
+    "Nutzer entbannt (durch Nutzer)",
+  "settings.templates.row.room.rights.debanSystem":
+    "Nutzer entbannt (System)",
+  "settings.templates.row.room.status.nospam": "No-Spam-Modus",
+  "settings.templates.row.room.status.notempops":
+    "Temporaere Operatoren deaktiviert",
+  "settings.templates.row.room.warned.self": "Du wirst verwarnt",
+  "settings.templates.row.room.warned.selfReason":
+    "Du wirst verwarnt (Grund)",
+  "settings.templates.row.room.warned.other": "Nutzer verwarnt",
+  "settings.templates.row.dialog.newIncoming": "Eingehender Dialog",
+  "settings.templates.row.dialog.blocked.toomany":
+    "Dialog blockiert (zu viele)",
+  "settings.templates.row.dialog.blocked.contact":
+    "Dialog blockiert (Kontakt)",
+  "settings.templates.row.dialog.blocked.general": "Dialog blockiert",
+  "settings.templates.row.dialog.state.online": "Nutzer online",
+  "settings.templates.row.dialog.state.offline": "Nutzer offline",
+  "settings.templates.row.dialog.state.reconnect":
+    "Nutzer verbindet neu",
+  "settings.templates.row.dialog.away.off": "Nutzer nicht mehr abwesend",
+  "settings.templates.row.dialog.away.on": "Nutzer abwesend",
+  "settings.templates.row.dialog.away.onWithText":
+    "Nutzer abwesend (mit Text)",
+  "settings.templates.row.dialog.status.nospam":
+    "Dialog No-Spam-Modus",
+  "settings.templates.row.connection.lost": "Verbindung verloren",
+  "settings.templates.row.connection.restored":
+    "Verbindung wiederhergestellt",
+  "settings.templates.row.command.np.playing": "Laeuft",
+  "settings.templates.row.command.np.playingNoArtist":
+    "Laeuft (ohne Interpret)",
+  "settings.templates.row.command.np.paused": "Pausiert",
+  "settings.templates.row.command.np.pausedNoArtist":
+    "Pausiert (ohne Interpret)",
+  "settings.templates.row.command.np.nothingPlaying": "Nichts spielt",
+  "settings.templates.hint":
+    "Hoch/Runter: waehlen · Enter: bearbeiten · Entf: zuruecksetzen",
+  "settings.templates.hint.mouse":
+    "Maus: Zeile anklicken zum Bearbeiten, ↺ zum Zuruecksetzen",
+  "settings.templates.edit": "Bearbeiten: {name}",
+  "settings.templates.placeholder": "Vorlage",
+  "settings.templates.editHint": "Enter: uebernehmen · Esc: abbrechen",
+  "settings.templates.variables": "Variablen: {variables}",
+  "settings.templates.variablesNone": "keine",
+  "settings.templates.preview": "Vorschau: {preview}",
+
   "settings.colors.subtitle":
     "Chat- und Oberflaechenfarben anpassen. Aenderungen wirken sofort.",
   "settings.colors.group.chat": "Chat",
   "settings.colors.group.interface": "Oberflaeche",
   "settings.colors.hint":
-    "↑/↓: auswaehlen · ←/→: Farbe · Enter: Hex bearbeiten · Entf: zuruecksetzen · Esc: schliessen",
+    "↑/↓: auswaehlen · ←/→: Farbe · Enter: Hex bearbeiten · Entf: zuruecksetzen",
   "settings.colors.hint.mouse":
     "Maus: ‹ › anklicken zum Wechseln, Hex-Wert anklicken zum Bearbeiten, ↺ zum Zuruecksetzen",
   "settings.colors.edit": "Hex-Farbe fuer {name}",
@@ -775,7 +901,6 @@ export const de: Locale = {
   "banlist.title": "Bannliste",
   "banlist.room": "Raum: {room}",
   "banlist.empty": "Keine gebannten Benutzer in diesem Raum.",
-  "banlist.hint": "Esc: schliessen",
 
   "channels.title": "Kanaele",
   "channels.subtitle": "Kanal waehlen und mit Enter beitreten.",
@@ -783,8 +908,8 @@ export const de: Locale = {
   "channels.empty": "Keine Kanaele verfuegbar.",
   "channels.group": "Gruppe",
   "channels.usersFull": "Voll",
-  "channels.hint": "Hoch/Runter: waehlen · Enter: beitreten · Esc: schliessen",
-  "channels.retryHint": "Enter: erneut versuchen · Esc: schliessen",
+  "channels.hint": "Hoch/Runter: waehlen · Enter: beitreten",
+  "channels.retryHint": "Enter: erneut versuchen",
   "channels.joinFailed": "Beitritt zu {channel} fehlgeschlagen.",
   "channels.error.http": "Kanalabfrage fehlgeschlagen (HTTP-Fehler).",
   "channels.error.rateLimited":
@@ -911,7 +1036,7 @@ export const de: Locale = {
   "clientMenu.settings": "Einstellungen...",
   "clientMenu.detach": "Trennen",
   "clientMenu.exit": "Beenden",
-  "clientMenu.hint": "Hoch/Runter: waehlen · Enter: ausfuehren · Esc: schliessen",
+  "clientMenu.hint": "Hoch/Runter: waehlen · Enter: ausfuehren",
 
   "userMenu.profile": "Profil...",
   "userMenu.assignColor": "Farbe zuweisen...",
@@ -928,7 +1053,7 @@ export const de: Locale = {
   "userMenu.serverKickBan": "Serverkick & Ban",
   "userMenu.serverMute": "Servermute",
   "userMenu.cancel": "-- abbrechen --",
-  "userMenu.hint": "Hoch/Runter: waehlen · Enter: ausfuehren · Esc: schliessen",
+  "userMenu.hint": "Hoch/Runter: waehlen · Enter: ausfuehren",
   "userMenu.hidden":
     "[Die Nachrichten von {nick} werden bis zum erneuten Betreten des Chatraums nicht mehr angezeigt.]",
   "userMenu.browserError": "Der Browser konnte nicht geoeffnet werden.",
@@ -939,7 +1064,7 @@ export const de: Locale = {
   "userColor.default": "Standard",
   "userColor.reset": "Auf Standard zuruecksetzen",
   "userColor.hint":
-    "Pfeiltasten: waehlen · Enter: uebernehmen · R: zuruecksetzen · Esc: schliessen",
+    "Pfeiltasten: waehlen · Enter: uebernehmen · R: zuruecksetzen",
   "userColor.applied": "Farbe fuer {nick} auf {color} gesetzt.",
   "userColor.resetDone": "Farbe fuer {nick} entfernt.",
 };

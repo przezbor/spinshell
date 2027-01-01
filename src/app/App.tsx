@@ -72,6 +72,7 @@ import {
   type TextFormatting,
 } from "./settings";
 import { parseUserColors, type UserColors } from "./userColors";
+import { parseTemplateOverrides, type TemplateOverrides } from "./templates";
 import type {
   EmbedArtworkLoader,
   EmbedPreviewLoader,
@@ -108,6 +109,7 @@ export interface AppProps {
   initialColorOverrides?: ColorOverrides;
   initialUserColors?: UserColors;
   initialPrivacySettings?: Partial<PrivacySettings>;
+  initialTemplates?: TemplateOverrides;
   initialTarget?: TargetId;
   initialUser?: string;
   initialSessions?: ExistingSessionSummary[];
@@ -165,6 +167,8 @@ interface AppContentProps extends Omit<AppProps, "updateService"> {
   onUserColors(colors: UserColors): void;
   privacy: PrivacySettings;
   onPrivacySettings(settings: PrivacySettings): void;
+  templateOverrides: TemplateOverrides;
+  onTemplateOverrides(overrides: TemplateOverrides): void;
   loggedInMs: number;
   onLoggedInMsChange(totalMs: number): void;
   onLocaleChange(code: string): LocaleCode;
@@ -226,6 +230,7 @@ interface ResolvedProfileSettings {
   colors: ColorOverrides;
   userColors: UserColors;
   privacy: PrivacySettings;
+  templates: TemplateOverrides;
   loggedInMs: number;
 }
 
@@ -295,6 +300,10 @@ export function App(props: AppProps): JSX.Element {
         ...stored.privacy,
         ...props.initialPrivacySettings,
       }),
+      templates: parseTemplateOverrides({
+        ...stored.templates,
+        ...props.initialTemplates,
+      }),
       loggedInMs: stored.loggedInMs ?? 0,
     };
   };
@@ -328,6 +337,10 @@ export function App(props: AppProps): JSX.Element {
       userColors:
         Object.keys(settings.userColors).length > 0
           ? settings.userColors
+          : undefined,
+      templates:
+        Object.keys(settings.templates).length > 0
+          ? settings.templates
           : undefined,
       loggedInMs: settings.loggedInMs > 0 ? settings.loggedInMs : undefined,
     };
@@ -380,6 +393,8 @@ export function App(props: AppProps): JSX.Element {
     initial.userColors,
   );
   const [privacy, setPrivacy] = createSignal<PrivacySettings>(initial.privacy);
+  const [templateOverrides, setTemplateOverrides] =
+    createSignal<TemplateOverrides>(initial.templates);
   const [loggedInMs, setLoggedInMs] = createSignal<number>(
     initial.loggedInMs,
   );
@@ -459,6 +474,7 @@ export function App(props: AppProps): JSX.Element {
       setColorOverrides(settings.colors);
       setUserColors(settings.userColors);
       setPrivacy(settings.privacy);
+      setTemplateOverrides(settings.templates);
       setLoggedInMs(settings.loggedInMs);
       setLocale(settings.locale);
     });
@@ -550,6 +566,13 @@ export function App(props: AppProps): JSX.Element {
       privacy: Object.keys(overrides).length > 0 ? overrides : undefined,
     });
   };
+  const updateTemplateOverrides = (overrides: TemplateOverrides) => {
+    const sanitized = parseTemplateOverrides(overrides);
+    setTemplateOverrides(sanitized);
+    persist({
+      templates: Object.keys(sanitized).length > 0 ? sanitized : undefined,
+    });
+  };
   const updateLoggedInMs = (totalMs: number) => {
     const sanitized = Number.isFinite(totalMs)
       ? Math.max(0, Math.floor(totalMs))
@@ -596,6 +619,8 @@ export function App(props: AppProps): JSX.Element {
         onUserColors={updateUserColors}
         privacy={privacy()}
         onPrivacySettings={updatePrivacySettings}
+        templateOverrides={templateOverrides()}
+        onTemplateOverrides={updateTemplateOverrides}
         loggedInMs={loggedInMs()}
         onLoggedInMsChange={updateLoggedInMs}
         onLocaleChange={updateLocale}
@@ -646,6 +671,8 @@ function AppContent(props: AppContentProps): JSX.Element {
   let pendingCheck: Promise<AvailableUpdate | null> | null = null;
   let disposed = false;
   let exiting = false;
+  let logoutTask: Promise<boolean> | null = null;
+  let quitTask: Promise<boolean> | null = null;
 
   createEffect(() => {
     const active = client();
@@ -853,17 +880,20 @@ function AppContent(props: AppContentProps): JSX.Element {
     }
   };
 
-  const quit = () => {
-    if (exiting) return;
+  const quit = (): Promise<boolean> => {
+    if (quitTask) return quitTask;
     exiting = true;
     abortLogin();
     setSubmitting(false);
     const active = client();
-    void (async () => {
+    const task = Promise.resolve().then(async (): Promise<boolean> => {
       if (active) {
         try {
           await active.logout();
         } catch {
+          exiting = false;
+          if (quitTask === task) quitTask = null;
+          return false;
         }
       }
       if (props.onShutdownBackend) {
@@ -877,7 +907,10 @@ function AppContent(props: AppContentProps): JSX.Element {
       } else if (!renderer.isDestroyed) {
         renderer.destroy();
       }
-    })();
+      return true;
+    });
+    quitTask = task;
+    return task;
   };
 
   const unregisterQuitHandler = props.registerQuitHandler?.(quit) ?? null;
@@ -1002,13 +1035,34 @@ function AppContent(props: AppContentProps): JSX.Element {
   const handleReconnect = async () => {
     if (reconnecting() || submitting()) return;
     setReconnectError(null);
+    const previous = client();
     const user = credentialsUser().trim();
     const password = credentialsPassword();
+    const reconnect = previous?.reconnect;
+    if (password.length === 0 && previous && reconnect) {
+      setReconnecting(true);
+      try {
+        await reconnect.call(previous);
+        if (disposed || client() !== previous) return;
+        setReconnecting(false);
+        setReconnectError(null);
+      } catch (error) {
+        if (disposed || client() !== previous) return;
+        setReconnecting(false);
+        const credentialsRequired =
+          error instanceof Error && error.message === "credentials-required";
+        setReconnectError(
+          credentialsRequired
+            ? { key: "home.credentialsRequired" }
+            : loginErrorRef(error),
+        );
+      }
+      return;
+    }
     if (user.length === 0 || password.length === 0) {
       setReconnectError({ key: "home.credentialsRequired" });
       return;
     }
-    const previous = client();
     setReconnecting(true);
 
     const loginTarget = getTarget(target(), props.targetOverrides);
@@ -1050,7 +1104,8 @@ function AppContent(props: AppContentProps): JSX.Element {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = (): Promise<boolean> => {
+    if (logoutTask) return logoutTask;
     abortLogin();
     const active = client();
     setLoginError(null);
@@ -1060,16 +1115,25 @@ function AppContent(props: AppContentProps): JSX.Element {
     setCredentialsOpen(false);
     if (!active) {
       setClient(null);
-      return;
+      return Promise.resolve(true);
     }
-    void (async () => {
+    const task = Promise.resolve().then(async (): Promise<boolean> => {
       try {
         await active.logout();
       } catch {
+        if (logoutTask === task) logoutTask = null;
+        return false;
       }
-      if (disposed || client() !== active) return;
+      if (disposed || client() !== active) {
+        if (logoutTask === task) logoutTask = null;
+        return true;
+      }
       setClient(null);
-    })();
+      if (logoutTask === task) logoutTask = null;
+      return true;
+    });
+    logoutTask = task;
+    return task;
   };
 
   const handleOpenCredentials = () => {
@@ -1166,6 +1230,8 @@ function AppContent(props: AppContentProps): JSX.Element {
           onColorOverrides={props.onColorOverrides}
           privacySettings={props.privacy}
           onPrivacySettings={props.onPrivacySettings}
+          templateOverrides={props.templateOverrides}
+          onTemplateOverrides={props.onTemplateOverrides}
           onLocaleChange={props.onLocaleChange}
           onQuit={quit}
           existingSessions={props.initialSessions}
@@ -1218,6 +1284,8 @@ function AppContent(props: AppContentProps): JSX.Element {
           onUserColors={props.onUserColors}
           privacySettings={props.privacy}
           onPrivacySettings={props.onPrivacySettings}
+          templateOverrides={props.templateOverrides}
+          onTemplateOverrides={props.onTemplateOverrides}
           loggedInMs={props.loggedInMs}
           onLoggedInMsChange={props.onLoggedInMsChange}
           onLocaleChange={props.onLocaleChange}

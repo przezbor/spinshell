@@ -16,7 +16,13 @@ import {
   type DialogAcceptMode,
   type DialogPrivacySettings,
 } from "../spinchat/chat/client";
-import type { SpinSession } from "../spinchat/session";
+import {
+  invalidateSession,
+  login,
+  SessionError,
+  type LoginOptions,
+  type SpinSession,
+} from "../spinchat/session";
 import { getTarget, isTargetId, type SpinTarget } from "../spinchat/targets";
 import { isDaemonListening } from "./connection";
 import { diffChatState } from "./stateDelta";
@@ -53,6 +59,8 @@ export interface DaemonServerOptions {
   endpoint?: string;
   configDir?: string;
   clientFactory?: (options: ChatClientOptions) => ChatClient;
+  loginFn?: typeof login;
+  invalidateSessionFn?: typeof invalidateSession;
   idleTimeoutMs?: number;
   statePushMinIntervalMs?: number;
   maxSocketBufferBytes?: number;
@@ -67,18 +75,29 @@ export interface DaemonServer {
   isAttached(): boolean;
 }
 
+interface ActiveSessionSettings {
+  rejoinOnIdle?: boolean;
+  showAwayBackMessages?: boolean;
+  maxEntriesPerView?: number;
+  privacy?: Partial<DialogPrivacySettings>;
+  autoAway?: Partial<AutoAwayReplySettings>;
+}
+
 interface ActiveSession {
   id: string;
   client: ChatClient;
   target: SpinTarget;
   session: SpinSession;
   password: string | undefined;
+  settings: ActiveSessionSettings;
   unsubscribe: () => void;
   connection: ConnectionState | null;
   lastPushAt: number;
   pushTimer: ReturnType<typeof setTimeout> | null;
   /** zuletzt erfolgreich gesendeter vollstaendiger stand als basis fuer deltas */
   pushedState: ChatState | null;
+  reconnecting: boolean;
+  reconnectAbort: AbortController | null;
 }
 
 type ConnectionRole = "pending" | "attached" | "control" | "rejected";
@@ -237,6 +256,53 @@ function parseStartPayload(payload: unknown): ChatClientOptions | null {
   return options;
 }
 
+function settingsFromOptions(options: ChatClientOptions): ActiveSessionSettings {
+  const settings: ActiveSessionSettings = {};
+  if (options.rejoinOnIdle !== undefined) {
+    settings.rejoinOnIdle = options.rejoinOnIdle;
+  }
+  if (options.showAwayBackMessages !== undefined) {
+    settings.showAwayBackMessages = options.showAwayBackMessages;
+  }
+  if (options.maxEntriesPerView !== undefined) {
+    settings.maxEntriesPerView = options.maxEntriesPerView;
+  }
+  if (options.privacy) settings.privacy = { ...options.privacy };
+  if (options.autoAway) settings.autoAway = { ...options.autoAway };
+  return settings;
+}
+
+function optionsFromSession(
+  target: SpinTarget,
+  session: SpinSession,
+  password: string,
+  settings: ActiveSessionSettings,
+): ChatClientOptions {
+  const options: ChatClientOptions = { target, session, password };
+  if (settings.rejoinOnIdle !== undefined) {
+    options.rejoinOnIdle = settings.rejoinOnIdle;
+  }
+  if (settings.showAwayBackMessages !== undefined) {
+    options.showAwayBackMessages = settings.showAwayBackMessages;
+  }
+  if (settings.maxEntriesPerView !== undefined) {
+    options.maxEntriesPerView = settings.maxEntriesPerView;
+  }
+  if (settings.privacy) options.privacy = { ...settings.privacy };
+  if (settings.autoAway) options.autoAway = { ...settings.autoAway };
+  return options;
+}
+
+function sessionErrorReason(error: unknown): string {
+  if (error instanceof SessionError) {
+    const status = error.httpStatus;
+    return status !== undefined && Number.isFinite(status)
+      ? `session-${error.code}:${status}`
+      : `session-${error.code}`;
+  }
+  return "session-failed";
+}
+
 function sendJson(socket: Socket, message: DaemonMessage): boolean {
   if (socket.destroyed || !socket.writable) return false;
   try {
@@ -265,6 +331,8 @@ export async function startDaemonServer(
   const clientFactory =
     options.clientFactory ??
     ((clientOptions: ChatClientOptions) => new ChatClient(clientOptions));
+  const loginFn = options.loginFn ?? login;
+  const invalidateSessionFn = options.invalidateSessionFn ?? invalidateSession;
 
   if (!isWindows) {
     const socketDir = dirname(endpoint);
@@ -509,9 +577,26 @@ export async function startDaemonServer(
     const bound = entry.connection;
     entry.connection = null;
     if (bound && bound.session === entry) bound.session = null;
+    entry.reconnectAbort?.abort();
+    entry.reconnectAbort = null;
+    entry.reconnecting = false;
     entry.unsubscribe();
     entry.password = undefined;
     entry.pushedState = null;
+  };
+
+  const discardFreshSession = async (
+    target: SpinTarget,
+    session: SpinSession,
+  ): Promise<void> => {
+    try {
+      await invalidateSessionFn({
+        target,
+        session: session.session,
+        secret: session.secret,
+      });
+    } catch {
+    }
   };
 
   const trackLogout = (entry: ActiveSession): Promise<void> => {
@@ -563,29 +648,38 @@ export async function startDaemonServer(
   };
 
   const applyClientAction = (
-    client: ChatClient,
+    entry: ActiveSession,
     action: DaemonAction,
     payload: unknown,
   ): unknown => {
+    const client = entry.client;
     const record = payloadRecord(payload);
     const str = (key: string) => readString(record, key);
     switch (action) {
-      case "setPrivacySettings":
-        client.setPrivacySettings(parsePrivacySettings(record["settings"]));
+      case "setPrivacySettings": {
+        const settings = parsePrivacySettings(record["settings"]);
+        client.setPrivacySettings(settings);
+        entry.settings.privacy = { ...settings };
         return undefined;
-      case "setAutoAwaySettings":
-        client.setAutoAwaySettings(parseAutoAwaySettings(record["settings"]));
+      }
+      case "setAutoAwaySettings": {
+        const settings = parseAutoAwaySettings(record["settings"]);
+        client.setAutoAwaySettings(settings);
+        entry.settings.autoAway = { ...settings };
         return undefined;
+      }
       case "setRejoinOnIdle": {
         const enabled = record["enabled"];
         if (typeof enabled !== "boolean") throw new Error("invalid-payload");
         client.setRejoinOnIdle(enabled);
+        entry.settings.rejoinOnIdle = enabled;
         return undefined;
       }
       case "setShowAwayBackMessages": {
         const enabled = record["enabled"];
         if (typeof enabled !== "boolean") throw new Error("invalid-payload");
         client.setShowAwayBackMessages(enabled);
+        entry.settings.showAwayBackMessages = enabled;
         return undefined;
       }
       case "setMaxEntriesPerView": {
@@ -594,6 +688,7 @@ export async function startDaemonServer(
           throw new Error("invalid-payload");
         }
         client.setMaxEntriesPerView(limit);
+        entry.settings.maxEntriesPerView = limit;
         return undefined;
       }
       case "selectConsole":
@@ -684,11 +779,14 @@ export async function startDaemonServer(
       target: clientOptions.target,
       session: clientOptions.session,
       password: clientOptions.password,
+      settings: settingsFromOptions(clientOptions),
       unsubscribe: () => {},
       connection,
       lastPushAt: 0,
       pushTimer: null,
       pushedState: null,
+      reconnecting: false,
+      reconnectAbort: null,
     };
     entry.unsubscribe = client.subscribe(() => {
       schedulePush(entry);
@@ -710,6 +808,90 @@ export async function startDaemonServer(
     schedulePush(entry);
   };
 
+  const reconnectSession = async (
+    entry: ActiveSession,
+    connection: ConnectionState,
+    password: string,
+    abort: AbortController,
+  ): Promise<SpinSession> => {
+    const stillActive = () =>
+      !abort.signal.aborted &&
+      !shuttingDown &&
+      sessions.get(entry.id) === entry &&
+      entry.connection === connection &&
+      connection.session === entry;
+    try {
+      let freshSession: SpinSession;
+      try {
+        freshSession = await loginFn({
+          target: entry.target,
+          user: entry.session.username,
+          password,
+          signal: abort.signal,
+        });
+      } catch (error) {
+        if (!stillActive()) throw new Error("reconnect-cancelled");
+        throw new Error(sessionErrorReason(error));
+      }
+      if (!stillActive()) {
+        await discardFreshSession(entry.target, freshSession);
+        throw new Error("reconnect-cancelled");
+      }
+      const options = optionsFromSession(
+        entry.target,
+        freshSession,
+        password,
+        entry.settings,
+      );
+      let nextClient: ChatClient | null = null;
+      try {
+        nextClient = clientFactory(options);
+        nextClient.connect();
+      } catch {
+        if (nextClient) {
+          try {
+            nextClient.close();
+          } catch {
+          }
+        }
+        await discardFreshSession(entry.target, freshSession);
+        if (!stillActive()) throw new Error("reconnect-cancelled");
+        throw new Error("start-failed");
+      }
+      if (nextClient === null) throw new Error("start-failed");
+      if (!stillActive()) {
+        try {
+          nextClient.close();
+        } catch {
+        }
+        await discardFreshSession(entry.target, freshSession);
+        throw new Error("reconnect-cancelled");
+      }
+      entry.unsubscribe();
+      try {
+        // alte session nur lokal schliessen: sie kann bereits einem anderen fenster
+        // gehoeren und darf nicht abgemeldet werden.
+        entry.client.close();
+      } catch {
+      }
+      entry.client = nextClient;
+      entry.session = freshSession;
+      entry.unsubscribe = nextClient.subscribe(() => {
+        schedulePush(entry);
+      });
+      entry.pushedState = null;
+      entry.lastPushAt = 0;
+      clearPendingPush(entry);
+      schedulePush(entry);
+      return freshSession;
+    } finally {
+      if (entry.reconnectAbort === abort) {
+        entry.reconnectAbort = null;
+        entry.reconnecting = false;
+      }
+    }
+  };
+
   const beginShutdown = (
     requester: ConnectionState | null,
     requestId: string | number | undefined,
@@ -725,6 +907,9 @@ export async function startDaemonServer(
       sessions.clear();
       for (const entry of entries) {
         clearPendingPush(entry);
+        entry.reconnectAbort?.abort();
+        entry.reconnectAbort = null;
+        entry.reconnecting = false;
         entry.unsubscribe();
         entry.password = undefined;
         entry.pushedState = null;
@@ -834,18 +1019,46 @@ export async function startDaemonServer(
           sendResponse(connection, id, true);
           return;
         }
-        // session sofort entfernen; der netzwerk-logout darf die globale
-        // kommando-kette fuer andere verbindungen nicht blockieren.
-        removeActiveSession(entry);
+        // session erst nach erfolgreicher invalidation entfernen; bei einem fehler
+        // bleibt sie fuer einen erneuten versuch nutzbar. der netzwerk-logout darf die
+        // globale kommando-kette fuer andere verbindungen nicht blockieren.
         const task = trackLogout(entry);
         void task.then(
           () => {
+            removeActiveSession(entry);
             scheduleIdleIfNeeded();
             sendResponse(connection, id, true);
           },
           () => {
-            scheduleIdleIfNeeded();
             sendResponse(connection, id, false, undefined, "logout-failed");
+          },
+        );
+        return;
+      }
+      if (action === "session.reconnect") {
+        const entry = connection.session;
+        if (!entry) throw new Error("no-session");
+        if (entry.reconnecting) throw new Error("reconnect-in-progress");
+        const password = entry.password;
+        if (!password) throw new Error("credentials-required");
+        const abort = new AbortController();
+        entry.reconnecting = true;
+        entry.reconnectAbort = abort;
+        // der web-login darf die globale kommando-kette fuer andere verbindungen
+        // nicht blockieren.
+        const task = reconnectSession(entry, connection, password, abort);
+        void task.then(
+          (session) => {
+            sendResponse(connection, id, true, session);
+          },
+          (error) => {
+            sendResponse(
+              connection,
+              id,
+              false,
+              undefined,
+              error instanceof Error ? error.message : "reconnect-failed",
+            );
           },
         );
         return;
@@ -858,7 +1071,7 @@ export async function startDaemonServer(
       }
       const current = connection.session;
       if (!current) throw new Error("no-session");
-      const value = applyClientAction(current.client, action, message.payload);
+      const value = applyClientAction(current, action, message.payload);
       sendResponse(connection, id, true, value);
       schedulePush(current);
     } catch (error) {

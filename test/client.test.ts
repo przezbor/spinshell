@@ -795,6 +795,8 @@ describe(reveal("fFdeS3xTVlpRSx/dv6wfaFpdEn5vdh9RXlxXH1taUh9zUFhWUQ=="), () => {
 
   test(reveal("U1BYUEpLFxYfTFpRW1pLH1oTH0heTUtaSx9eSlkfe01QTx9KUVsfUlpTW1pLH1tWWh9oWl0SbFpMTFZQUR9YWlFeSh9aVlFSXlMfXl0="), async () => {
     const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+    let respond: () => Promise<Response> = () =>
+      Promise.resolve(new Response("boom", { status: 503 }));
     const fetchImpl = (async (
       input: string | URL | Request,
       init?: RequestInit,
@@ -806,20 +808,41 @@ describe(reveal("fFdeS3xTVlpRSx/dv6wfaFpdEn5vdh9RXlxXH1taUh9zUFhWUQ=="), () => {
             ? input.toString()
             : input.url;
       calls.push({ url, init });
-      return new Response(null, { status: 302 });
+      return respond();
     }) as unknown as typeof fetch;
 
     const { client, transport } = createHarness({ fetchImpl });
     transport.manualDrop = true;
     transport.clearSent();
+
+    // fehlgeschlagene invalidation: kein drop, client bleibt offen und nutzbar
+    await expect(client.logout()).rejects.toThrow();
+    expect(calls).toHaveLength(1);
+    expect(transport.sent).toEqual([]);
+    expect(transport.closed).toBe(false);
+    expect(client.getState().connection).toEqual({ status: "connected" });
+
+    // erneuter versuch: erst invalidation abwarten, dann drop senden
+    let releaseFetch: (response: Response) => void = () => {};
+    respond = () =>
+      new Promise<Response>((resolve) => {
+        releaseFetch = resolve;
+      });
     let settled = false;
     const pending = client.logout().then(() => {
       settled = true;
     });
+    expect(calls).toHaveLength(2);
+    expect(transport.sent).toEqual([]);
+    expect(transport.closed).toBe(false);
+    expect(settled).toBe(false);
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    releaseFetch(new Response(null, { status: 302 }));
+    await settle();
     expect(transport.sent).toEqual([reveal("Wg==")]);
     expect(transport.closed).toBe(false);
-    expect(calls).toHaveLength(0);
-    await Promise.resolve();
     expect(settled).toBe(false);
 
     transport.line(reveal("Wns="));
@@ -831,15 +854,18 @@ describe(reveal("fFdeS3xTVlpRSx/dv6wfaFpdEn5vdh9RXlxXH1taUh9zUFhWUQ=="), () => {
       status: "disconnected",
       reason: "client-closed",
     });
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     expect(calls[0]!.url).toBe(
       (reveal("V0tLT0wFEBBISEgRTE9WURFbWhBTUFhQSksATFpcTVpLAg==") + String(TEST_SESSION.secret)),
     );
     expect(calls[0]!.init?.method).toBe("GET");
     expect(calls[0]!.init?.redirect).toBe("manual");
+    expect(calls[0]!.init?.headers).toMatchObject({
+      Cookie: `session1=${TEST_SESSION.session}; session2=${TEST_SESSION.session}`,
+    });
 
     await client.logout();
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     expect(transport.sent).toEqual([reveal("Wg==")]);
   });
 });

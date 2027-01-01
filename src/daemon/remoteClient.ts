@@ -17,7 +17,12 @@ import {
 } from "../spinchat/chat/client";
 import { replaceAwayPlaceholders } from "../spinchat/chat/awayPlaceholders";
 import { reveal } from "../spinchat/obfuscation";
-import { buildBrowserLoginUrl, type SpinSession } from "../spinchat/session";
+import {
+  buildBrowserLoginUrl,
+  SessionError,
+  type SessionErrorCode,
+  type SpinSession,
+} from "../spinchat/session";
 import type { SpinTarget } from "../spinchat/targets";
 import type { DaemonConnection } from "./connection";
 import type { DaemonAction, StartSessionPayload } from "./protocol";
@@ -41,6 +46,40 @@ const DEFAULT_AUTO_AWAY_REPLY_SETTINGS: AutoAwayReplySettings = {
   enabled: false,
   message: reveal("fnl0H0xaVksFH39eSF5Gfw=="),
 };
+
+const SESSION_ERROR_CODES: ReadonlySet<string> = new Set<SessionErrorCode>([
+  "http",
+  "rate-limited",
+  "server-error",
+  "timeout",
+  "network",
+  "invalid-response",
+  "rejected",
+  "incomplete",
+]);
+
+function mapReconnectError(error: unknown): Error {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "";
+  const match = /^session-([a-z-]+)(?::(\d+))?$/.exec(message);
+  if (match && SESSION_ERROR_CODES.has(match[1] ?? "")) {
+    const rawStatus = match[2];
+    const status = rawStatus === undefined ? undefined : Number(rawStatus);
+    return new SessionError(
+      match[1] as SessionErrorCode,
+      status !== undefined && Number.isFinite(status)
+        ? { httpStatus: status }
+        : undefined,
+    );
+  }
+  return error instanceof Error
+    ? error
+    : new Error(message.length > 0 ? message : "reconnect-failed");
+}
 
 
 function createInitialState(user: string): ChatState {
@@ -78,7 +117,7 @@ export interface RemoteChatClientOptions {
 export class RemoteChatClient implements ChatClientContract {
   private readonly ipc: DaemonConnection;
   private readonly remoteTarget: SpinTarget;
-  private readonly remoteSession: SpinSession;
+  private remoteSession: SpinSession;
   private remotePassword: string | undefined;
   private readonly remoteExistingSession: boolean;
   private readonly remoteReplaceSession: boolean;
@@ -89,6 +128,7 @@ export class RemoteChatClient implements ChatClientContract {
   private readonly remoteStateOff: () => void;
   private readonly remoteCloseOff: () => void;
   private remoteLogoutPromise: Promise<void> | null = null;
+  private remoteReconnectPromise: Promise<void> | null = null;
   private remoteMaxEntries: number;
   private remoteRejoinOnIdle: boolean;
   private remoteShowAwayBackMessages: boolean;
@@ -331,6 +371,32 @@ export class RemoteChatClient implements ChatClientContract {
     });
   }
 
+  // der daemon baut die session mit dem gespeicherten passwort neu auf und liefert
+  // die neue session zurueck; der proxy bleibt offen, damit ein fehlversuch erneut
+  // versucht werden kann.
+  reconnect(): Promise<void> {
+    if (this.remoteReconnectPromise) return this.remoteReconnectPromise;
+    const run = this.ipc
+      .request<SpinSession>("session.reconnect")
+      .then(
+        (session) => {
+          if (session && typeof session.session === "string") {
+            this.remoteSession = session;
+          }
+        },
+        (error) => {
+          throw mapReconnectError(error);
+        },
+      )
+      .finally(() => {
+        if (this.remoteReconnectPromise === run) {
+          this.remoteReconnectPromise = null;
+        }
+      });
+    this.remoteReconnectPromise = run;
+    return run;
+  }
+
   close(): void {
     if (this.remoteClosed) return;
     this.remoteClosed = true;
@@ -346,16 +412,21 @@ export class RemoteChatClient implements ChatClientContract {
     this.emitRemote();
   }
 
+  // lokalen proxy erst schliessen, nachdem der daemon die session erfolgreich
+  // invalidiert hat; bei einem fehler bleibt der client fuer einen erneuten versuch offen.
   logout(): Promise<void> {
     if (this.remoteLogoutPromise) return this.remoteLogoutPromise;
-    this.close();
-    this.remoteLogoutPromise = this.ipc
-      .request("session.logout")
-      .then(() => undefined)
-      .finally(() => {
+    const run = this.ipc.request("session.logout").then(
+      () => {
+        this.close();
+      },
+      (error) => {
         this.remoteLogoutPromise = null;
-      });
-    return this.remoteLogoutPromise;
+        throw error;
+      },
+    );
+    this.remoteLogoutPromise = run;
+    return run;
   }
 
   subscribe(listener: () => void): () => void {

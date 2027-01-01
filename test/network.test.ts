@@ -638,6 +638,10 @@ describe(reveal("c1BYUEpL"), () => {
     );
     expect(success.calls[0]!.init?.method).toBe("GET");
     expect(success.calls[0]!.init?.redirect).toBe("manual");
+    expect(success.calls[0]!.init?.headers).toMatchObject({
+      Accept: "text/html",
+      Cookie: "session1=sess-SECRET-XYZ; session2=sess-SECRET-XYZ",
+    });
 
     const cases: Array<{
       response: () => Response;
@@ -1359,6 +1363,20 @@ describe(reveal("fFdeS2tNXlFMT1BNSw=="), () => {
       expect(login.msg).toBe(reveal("c3B4dnE1"));
       expect(login.snd).toBe(reveal("Dw=="));
       expect(login.ack).toBeNull();
+
+      streamAt(h, 1).push(reveal("axxMHAo1axxcHA41"));
+      streamAt(h, 1).close();
+      await waitFor(() => h.server.streams.length === 3, "Stream 3");
+      const secondParams = new URLSearchParams(connAt(h, 2).body);
+      expect(secondParams.get(reveal("TVpcUFFRWlxL"))).toBe(reveal("Rg=="));
+      expect(secondParams.get(reveal("XlxU"))).toBe(reveal("Cg=="));
+
+      streamAt(h, 2).push(reveal("BQ8cDjU="));
+      await waitFor(() => h.server.inRequests().length === 3, "Login-Paket 3");
+      const secondLogin = parseInBody(inAt(h, 2));
+      expect(secondLogin.msg).toBe(reveal("c3B4dnE1"));
+      expect(secondLogin.snd).toBe(reveal("Dw=="));
+      expect(secondLogin.ack).toBeNull();
     } finally {
       h.transport.close();
     }

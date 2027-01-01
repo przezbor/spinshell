@@ -15,13 +15,19 @@ export const DEFAULT_SIDEBAR_POSITION: SidebarPosition = "right";
 
 export const SIDEBAR_POSITIONS: readonly SidebarPosition[] = ["right", "left"];
 
-export type SettingsTab = "general" | "privacy" | "colors" | "formatting";
+export type SettingsTab =
+  | "general"
+  | "privacy"
+  | "colors"
+  | "formatting"
+  | "templates";
 
 export const SETTINGS_TABS: readonly SettingsTab[] = [
   "general",
   "privacy",
   "colors",
   "formatting",
+  "templates",
 ];
 
 export type DialogAcceptMode = "all" | "reject" | "friends" | "friendsChannel";
@@ -62,9 +68,9 @@ export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
   sendRejectNotification: true,
   rejectMessage: "NOTE: User won't accept any more dialogs.",
   autoJoinMessage: true,
-  joinMessage: "/me is using Goofy Client BETA.",
+  joinMessage: "Hello everyone!",
   autoLeaveMessage: true,
-  leaveMessage: "/me is using Goofy Client BETA.",
+  leaveMessage: "/me vanishes in a puff of smoke.",
   warningMessage: "You are breaking the channel rules!",
   autoAwayMessage: false,
   awayMessage: reveal("fnl0H0xaVksFH39eSF5Gfw=="),

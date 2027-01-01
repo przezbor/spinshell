@@ -41,6 +41,7 @@ import {
   type TextFormatting,
 } from "./settings";
 import { parseUserColors, type UserColors } from "./userColors";
+import { parseTemplateOverrides, type TemplateOverrides } from "./templates";
 
 export interface StoredCredentials {
   user: string;
@@ -66,6 +67,7 @@ export interface PersistedSettings {
   privacy?: Partial<PrivacySettings>;
   colors?: ColorOverrides;
   userColors?: UserColors;
+  templates?: TemplateOverrides;
   loggedInMs?: number;
 }
 
@@ -187,6 +189,10 @@ const PERSISTED_FIELD_PARSERS: PersistedFieldParsers = {
   },
   userColors: (value) => {
     const parsed = parseUserColors(value);
+    return Object.keys(parsed).length > 0 ? parsed : undefined;
+  },
+  templates: (value) => {
+    const parsed = parseTemplateOverrides(value);
     return Object.keys(parsed).length > 0 ? parsed : undefined;
   },
   loggedInMs: (value) => {
@@ -496,6 +502,9 @@ function copyPersistedSettings(settings: PersistedSettings): PersistedSettings {
   if (settings.colors !== undefined) copy.colors = { ...settings.colors };
   if (settings.userColors !== undefined) {
     copy.userColors = { ...settings.userColors };
+  }
+  if (settings.templates !== undefined) {
+    copy.templates = { ...settings.templates };
   }
   return copy;
 }

@@ -4,7 +4,7 @@
 
 Terminal-Chat-Client für Spinchat (`spin.de` Allgemein, `spin.de` Erotik und `spinchat.com`), gebaut mit OpenTUI, SolidJS, TypeScript und Bun.
 
-Rein lokale TUI-App für Chaträume, private Dialoge, Nutzerlisten, Moderation, Smileys, Profile, Themes und Deutsch/Englisch. Version `1.9.0`.
+Rein lokale TUI-App für Chaträume, private Dialoge, Nutzerlisten, Moderation, Smileys, Profile, Themes und Deutsch/Englisch. Version `1.10.0`.
 
 > **Inoffizielles Community-Projekt:** spinshell ist ein unabhängiger, inoffizieller Third-Party-Client und ein Community-Projekt von xeno. Es steht in keiner Verbindung zu spin.de, der Spin AG oder spinchat.com.
 
@@ -37,7 +37,7 @@ Für den Windows-Installer wird Inno Setup 6 benötigt (`winget install --id JRS
 
 `SPOTIFY_CLIENT_ID` aus der Build-Umgebung (Bun lädt auch `.env`) wird als Client-ID des Autors in das Binary eingebettet; ohne Wert warnt der Build und die Spotify-Anmeldung in `/np` bleibt unkonfiguriert. Zur Laufzeit hat eine gesetzte `SPOTIFY_CLIENT_ID` Vorrang vor der eingebetteten ID. Die Spotify-Anmeldung laeuft ueber den HTTPS-Callback-Broker `https://spotify.spinshell.xenoit.de`; die Spotify-App braucht die Redirect-URI `https://spotify.spinshell.xenoit.de/callback` (die Broker-Basis ist per `SPOTIFY_BROKER_URL` ueberschreibbar, die Redirect-URI ergibt sich als `<broker>/callback`). Ist der Broker nicht erreichbar, meldet `/np login`, dass die Spotify-Anmeldung voruebergehend nicht verfuegbar ist.
 
-- **Windows:** `spinshell-1.9.0-windows-x64-setup.exe` installiert pro Benutzer nach `%LOCALAPPDATA%\Programs\spinshell` und trägt `spinshell` in den PATH ein.
+- **Windows:** `spinshell-1.10.0-windows-x64-setup.exe` installiert pro Benutzer nach `%LOCALAPPDATA%\Programs\spinshell` und trägt `spinshell` in den PATH ein.
 - **Linux:** `./spinshell --install` (oder `./install.sh`) kopiert das Binary nach `~/.local/bin/spinshell`.
 - Start: `spinshell` (Anmeldung über `/auth` und `/login`).
 
@@ -47,6 +47,7 @@ Für den Windows-Installer wird Inno Setup 6 benötigt (`winget install --id JRS
 - `/join <raum>`, `/rejoin` verlaesst den aktuellen Raum und betritt ihn erneut, `/channels` Kanaele durchsuchen und beitreten, `/msg <nick> [text]`, `/settings`, `/theme`, `/lang`, `/update`, `/quit`
 - `/settings`: Grafikprotokoll für Bilder wählbar (Auto, Sixel, Kitty, iTerm2 – explizite Auswahl jeweils ohne Fallback auf andere Protokolle), Textformatierung (normal, fett, kursiv) für Nicknamen, Chat, Benutzerliste und Eingabefeld, Zeitspalte in Chat-Nachrichten sowie Away/Back-Meldungen in Räumen ein-/ausblendbar (pro Profil gespeichert)
 - `/settings` → **Privacy**: Dialogannahme (alle, keine neuen, nur Freunde, Freunde und Channel), Dialoglimit, Ablehnungshinweis sowie automatische Join-/Leave-, Warn- und Abwesenheitsnachrichten; die automatische Abwesenheitsantwort nutzt die Goofy-Platzhalter (z. B. `@away@`) und wird bei aktiver Abwesenheit auf eingehende Dialoge gesendet
+- `/settings` → **Templates**: Nicknamen-Darstellung sowie Chat-, Emote-, Hinweis-, Raum-/Dialog-Ereignis-, Verbindungs- und Now-Playing-Ausgaben mit `${variable}`-Platzhaltern anpassen, mit Live-Vorschau und Zuruecksetzen pro Vorlage (pro Profil gespeichert)
 - `Tab` vervollständigt Nicks, `Ctrl+Tab` / `Ctrl+Shift+Tab` wechseln zwischen Konsole, offenen Räumen und Dialogen; `Ctrl+P` Command-Palette, `Ctrl+B` Sidebar, `Esc` schließt Overlays, bricht Eingabe oder Hinweis ab oder öffnet das Menü (Kanäle, Einstellungen, Trennen, Beenden), `Ctrl+C` beenden (fragt bei aktiver Verbindung nach)
 - `Ctrl+A`, danach `D` (oder `Ctrl+D`) trennt die TUI vom Hintergrund-Daemon, ohne die Session abzumelden; `spinshell --continue` (Kurzform `--c` bzw. `-c`) verbindet sich wieder mit einer laufenden Session (mit Session bleiben Räume, Dialoge und Verlauf erhalten)
 - `spinshell --remote <user@host>` nutzt den Hintergrund-Daemon auf einem anderen Rechner per SSH; `spinshell -c --remote <user@host>` setzt eine dort getrennte Session fort (siehe unten)

@@ -53,10 +53,12 @@ function optionsKey(options: Intl.DateTimeFormatOptions | undefined): string {
   return options ? JSON.stringify(options) : "";
 }
 
-function formatList(
-  items: readonly string[],
-  locale: LocaleCode = activeLocale(),
-): string {
+export interface ListPart {
+  type: "element" | "literal";
+  value: string;
+}
+
+function getListFormat(locale: LocaleCode): Intl.ListFormat | null {
   try {
     const key = `${locale}|long|conjunction`;
     let formatter = listFormatCache.get(key);
@@ -67,10 +69,45 @@ function formatList(
       });
       listFormatCache.set(key, formatter);
     }
-    return formatter.format(items);
+    return formatter;
   } catch {
-    return items.join(", ");
+    return null;
   }
+}
+
+export function formatList(
+  items: readonly string[],
+  locale: LocaleCode = activeLocale(),
+): string {
+  try {
+    const formatter = getListFormat(locale);
+    if (formatter) return formatter.format(items);
+  } catch {
+  }
+  return items.join(", ");
+}
+
+export function formatListParts(
+  items: readonly string[],
+  locale: LocaleCode = activeLocale(),
+): ListPart[] {
+  if (items.length === 0) return [];
+  try {
+    const formatter = getListFormat(locale);
+    if (formatter) {
+      return formatter.formatToParts(items).map((part) => ({
+        type: part.type === "element" ? "element" : "literal",
+        value: part.value,
+      }));
+    }
+  } catch {
+  }
+  const parts: ListPart[] = [];
+  items.forEach((item, index) => {
+    if (index > 0) parts.push({ type: "literal", value: ", " });
+    parts.push({ type: "element", value: item });
+  });
+  return parts;
 }
 
 export function interpolate(

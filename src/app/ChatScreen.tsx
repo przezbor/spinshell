@@ -139,6 +139,10 @@ import {
 } from "../terminal/itermImage";
 import { Transcript } from "./Transcript";
 import {
+  formatFeedbackText,
+  type TemplateOverrides,
+} from "./templates";
+import {
   createEmbedArtworkCache,
   createEmbedPreviewCache,
   type EmbedArtworkCache,
@@ -166,10 +170,12 @@ import {
   type UserColors,
 } from "./userColors";
 
+type ActionOutcome = boolean | void | Promise<boolean | void>;
+
 export interface ChatScreenProps {
   client: ChatClientContract;
-  onLogout(): void;
-  onQuit(): void;
+  onLogout(): ActionOutcome;
+  onQuit(): ActionOutcome;
   onDetach?(): void;
   onReconnect?(): void;
   reconnecting?: boolean;
@@ -206,6 +212,8 @@ export interface ChatScreenProps {
   onUserColors?(colors: UserColors): void;
   privacySettings?: PrivacySettings;
   onPrivacySettings?(settings: PrivacySettings): void;
+  templateOverrides?: TemplateOverrides;
+  onTemplateOverrides?(overrides: TemplateOverrides): void;
   loggedInMs?: number;
   onLoggedInMsChange?(totalMs: number): void;
   onLocaleChange?(code: LocaleCode): LocaleCode;
@@ -298,6 +306,7 @@ interface MountedTranscriptViewProps {
   highlightMentions?: boolean;
   userColors?: UserColors;
   textFormatting: TextFormatting;
+  templateOverrides?: TemplateOverrides;
   embedPreviewCache: EmbedPreviewCache;
   embedArtworkCache: EmbedArtworkCache;
   onOpenEmbed(url: string): void;
@@ -367,6 +376,7 @@ function MountedTranscriptView(
         highlightMentions={props.highlightMentions}
         userColors={props.userColors}
         textFormatting={props.textFormatting}
+        templateOverrides={props.templateOverrides}
         embedPreviewCache={props.embedPreviewCache}
         embedArtworkCache={props.embedArtworkCache}
         active={props.active}
@@ -429,13 +439,24 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
     lastReportedLoggedInMs = total;
     props.onLoggedInMsChange?.(total);
   };
+  const runAction = async (action: () => ActionOutcome) => {
+    let ok = true;
+    try {
+      ok = (await action()) !== false;
+    } catch {
+      ok = false;
+    }
+    if (!ok && !unmounted) {
+      setFeedback({ key: "chat.logoutFailed", tone: "error" });
+    }
+  };
   const requestLogout = () => {
     reportLoggedInMs();
-    props.onLogout();
+    void runAction(() => props.onLogout());
   };
   const requestQuit = () => {
     reportLoggedInMs();
-    props.onQuit();
+    void runAction(() => props.onQuit());
   };
   const [inputValue, setInputValue] = createSignal("");
   const [overlay, setOverlay] = createSignal<OverlayState | null>(null);
@@ -764,18 +785,35 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
 
   const nickCandidates = createMemo(() => collectNickCandidates(state()));
 
-  const activeViewLabel = createMemo(() => {
+  const target = () => props.client.getTarget();
+
+  const viewPrompt = createMemo(() => {
+    const host = target().webHost.replace(/^www\./i, "");
+    const identity = `${state().user}@${host}`;
     const room = activeRoom();
-    if (room) return `:~/channel/${room.visibleName || room.name}`.toLowerCase();
+    if (room) {
+      const moderator = room.ownRights > 0;
+      return {
+        identity,
+        directory: `~/rooms/${(room.visibleName || room.name).toLowerCase()}`,
+        prompt: moderator ? "#" : "$",
+        moderator,
+      };
+    }
     const dialog = activeDialog();
-    if (dialog) return `:~/private/${dialog.nick}`.toLowerCase();
-    return `:~/${t("chat.view.console")}`.toLowerCase();
+    if (dialog) {
+      return {
+        identity,
+        directory: `~/dialogs/${dialog.nick.toLowerCase()}`,
+        prompt: "$",
+        moderator: false,
+      };
+    }
+    return { identity, directory: "~", prompt: "$", moderator: false };
   });
 
   const headerLabelHovered = () =>
     headerHovered() && activeRoom() !== null;
-
-  const target = () => props.client.getTarget();
 
   const connectionLabel = () => {
     const ref = connectionStatusRef(state().connection);
@@ -1411,7 +1449,7 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
     result: SpotifyNowPlaying,
   ): boolean => {
     const message = playbackFeedback(result);
-    const text = tKey(message.key, message.params);
+    const text = formatFeedbackText(message, props.templateOverrides);
     const state = props.client.getState();
     const view = state.activeView;
     if (!view) return false;
@@ -2102,6 +2140,16 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
             props.client.selectDialog(nick);
           })
         }
+        onCloseRoom={(room) =>
+          handleSidebarSelect(() => {
+            props.client.leaveRoom(room);
+          })
+        }
+        onCloseDialog={(nick) =>
+          handleSidebarSelect(() => {
+            props.client.closeDialog(nick);
+          })
+        }
         onSelectUser={(nick) =>
           handleSidebarSelect(() => openUserMenu(nick))
         }
@@ -2141,34 +2189,45 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
           minWidth={0}
           overflow="hidden"
         >
-          <Show when={activeViewLabel().length > 0}>
-            <box
-              flexDirection="row"
-              height={1}
-              alignItems="center"
-              paddingRight={1}
-              flexShrink={1}
-              minWidth={0}
-              overflow="hidden"
-              backgroundColor={
-                headerLabelHovered() ? theme.background.hovered : undefined
-              }
-              onMouseOver={() => setHeaderHovered(true)}
-              onMouseOut={() => setHeaderHovered(false)}
-              onMouseDown={(event) => {
-                if (event.button !== LEFT_BUTTON) return;
-                event.preventDefault();
-                event.stopPropagation();
-                openRoomInfo();
-              }}
-            >
-              <text wrapMode="none">
-                <span style={{ fg: theme.accent[300] }}>
-                  {activeViewLabel()}
-                </span>
-              </text>
-            </box>
-          </Show>
+          <box
+            flexDirection="row"
+            height={1}
+            alignItems="center"
+            paddingRight={1}
+            flexShrink={1}
+            minWidth={0}
+            overflow="hidden"
+            backgroundColor={
+              headerLabelHovered() ? theme.background.hovered : undefined
+            }
+            onMouseOver={() => setHeaderHovered(true)}
+            onMouseOut={() => setHeaderHovered(false)}
+            onMouseDown={(event) => {
+              if (event.button !== LEFT_BUTTON) return;
+              event.preventDefault();
+              event.stopPropagation();
+              openRoomInfo();
+            }}
+          >
+            <text wrapMode="none">
+              <span style={{ fg: theme.status.success }}>
+                {viewPrompt().identity}
+              </span>
+              <span style={{ fg: theme.text.faint }}>:</span>
+              <span style={{ fg: theme.status.info }}>
+                {viewPrompt().directory}
+              </span>
+              <span
+                style={{
+                  fg: viewPrompt().moderator
+                    ? theme.status.error
+                    : theme.text.base,
+                }}
+              >
+                {viewPrompt().prompt}
+              </span>
+            </text>
+          </box>
         </box>
 
         <box
@@ -2311,6 +2370,7 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
                           highlightMentions={props.highlightMentions ?? true}
                           userColors={userColors()}
                           textFormatting={textFormatting()}
+                          templateOverrides={props.templateOverrides}
                           embedPreviewCache={embedPreviewCache}
                           embedArtworkCache={embedArtworkCache}
                           onOpenEmbed={openBrowserLink}
@@ -2484,7 +2544,7 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
               attributes={0}
               fg={feedbackColor()}
             >
-              {tKey(current().key, current().params)}
+              {formatFeedbackText(current(), props.templateOverrides)}
             </text>
           )}
         </Show>

@@ -417,7 +417,6 @@ export class ChatTransport {
       this.sndid = 0;
       this.highestSendReceipt = -1;
       this.inFlight = null;
-      this.reconnectCount = 0;
     }
 
     this.abortSendRequest();

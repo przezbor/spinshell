@@ -76,8 +76,7 @@ export const en = {
   "credentials.remember": "Remember credentials",
   "credentials.rememberHint": "Space: toggle · Enter: save",
   "credentials.rememberNote": "Saved locally, encrypted.",
-  "credentials.hint":
-    "Tab: field · ←/→: network · Enter: save · Esc: close",
+  "credentials.hint": "Tab: field · ←/→: network · Enter: save",
 
   "login.submitting": "Signing in…",
   "login.privacyNote": "Credentials are only sent to the selected network.",
@@ -145,6 +144,7 @@ export const en = {
   "chat.view.room": "Room",
   "chat.view.dialog": "Dialog",
   "chat.noEntries": "No messages yet.",
+  "chat.logoutFailed": "Logout failed. The session is still active.",
   "chat.dialog.placeholder": "Private dialog with {nick}.",
   "chat.room.joining": "Joining room {room}…",
 
@@ -158,7 +158,6 @@ export const en = {
   "room.info.rights.permOp": "Perm-Op",
   "room.info.rights.tempOp": "Temp-Op",
   "room.info.joiningHint": "Waiting for the server to join room {room}…",
-  "room.info.hint": "Esc: close",
 
   "composer.placeholder.room": "Message #{room}…",
   "composer.placeholder.dialog": "Message {nick}…",
@@ -183,7 +182,6 @@ export const en = {
   "sidebar.joining": "joining…",
   "sidebar.failed": "failed",
   "sidebar.you": "you",
-  "sidebar.badge.away": "away",
   "sidebar.usersCount.one": "{count} user",
   "sidebar.usersCount.other": "{count} users",
 
@@ -411,13 +409,13 @@ export const en = {
   "palette.title": "Commands",
   "palette.placeholder": "Type to filter commands…",
   "palette.empty": "No matching commands",
-  "palette.hint": "↑/↓: select · Enter: insert · Esc: close",
+  "palette.hint": "↑/↓: select · Enter: insert",
 
   "suggestions.hint": "↑/↓: select · Enter: insert · Esc: close",
 
   "picker.tab.emojis": "Emojis",
   "picker.recent.empty": "Nothing used recently.",
-  "picker.hint": "←↑↓→: select · Enter: insert · Esc: close",
+  "picker.hint": "←↑↓→: select · Enter: insert",
 
   "help.title": "Help",
   "help.commands": "Slash commands",
@@ -444,7 +442,7 @@ export const en = {
   "help.key.scroll.desc": "Scroll the transcript",
   "help.key.quit": "Ctrl+C",
   "help.key.quit.desc": "Quit the client",
-  "help.hint": "Esc: close · Ctrl+P: command palette",
+  "help.hint": "Ctrl+P: command palette",
   "help.args": "Arguments",
 
   "session.title": "Session details",
@@ -455,7 +453,6 @@ export const en = {
   "session.loginUrl": "Browser login link",
   "session.browserHint":
     "Open this link in your browser and click the confirmation button. The web chat stays disabled so it won't interfere with this client.",
-  "session.hint": "Esc: close",
 
   "spotify.login.title": "Spotify login",
   "spotify.login.info":
@@ -463,13 +460,13 @@ export const en = {
   "spotify.login.url": "Spotify login link",
   "spotify.login.browserHint":
     "If the browser did not open automatically, use the link above. The login completes automatically after you approve it.",
-  "spotify.login.hint": "Esc: close",
 
   "settings.title": "Settings",
   "settings.subtitle": "Adjust appearance, language, layout, and behavior.",
   "settings.tab.general": "General",
   "settings.tab.colors": "Colors",
   "settings.tab.formatting": "Formatting",
+  "settings.tab.templates": "Templates",
   "settings.theme": "Theme",
   "settings.theme.desc": "Dark, light, or follow the system",
   "settings.language": "Language",
@@ -522,7 +519,7 @@ export const en = {
   "settings.showAwayBackMessages.on": "On",
   "settings.showAwayBackMessages.desc":
     "Show away and back notices in rooms",
-  "settings.hint": "↑/↓: select · ←/→: change · Enter: cycle · Esc: close",
+  "settings.hint": "↑/↓: select · ←/→: change · Enter: cycle",
   "settings.hint.mouse": "Mouse: click a value or ‹ › to change",
   "settings.hint.tabs": "Tab / Shift+Tab: switch tab",
 
@@ -579,7 +576,7 @@ export const en = {
   "settings.privacy.selected": "Selected",
   "settings.privacy.unselected": "Not selected",
   "settings.privacy.hint":
-    "↑/↓: select · ←/→: change · Enter: cycle/edit · Esc: close",
+    "↑/↓: select · ←/→: change · Enter: cycle/edit",
   "settings.privacy.hint.mouse":
     "Mouse: click a value or ‹ › to change",
   "settings.privacy.edit": "Edit: {name}",
@@ -601,12 +598,118 @@ export const en = {
   "settings.formatting.bold": "Bold",
   "settings.formatting.italic": "Italic",
 
+  "settings.templates.subtitle":
+    "Customize nickname, chat, event, and Now Playing output.",
+  "settings.templates.group.general": "General",
+  "settings.templates.group.chat": "Chat",
+  "settings.templates.group.room": "Room events",
+  "settings.templates.group.dialog": "Dialog events",
+  "settings.templates.group.connection": "Connection",
+  "settings.templates.group.nowPlaying": "Now Playing",
+  "settings.templates.row.nickname": "Nickname",
+  "settings.templates.row.chat.message": "Chat message",
+  "settings.templates.row.chat.emote": "Emote",
+  "settings.templates.row.chat.notice": "Notice",
+  "settings.templates.row.room.userJoined": "User joins room",
+  "settings.templates.row.room.userAway": "User is away",
+  "settings.templates.row.room.userBack": "User is back",
+  "settings.templates.row.room.joinError.D": "Join error: no access",
+  "settings.templates.row.room.joinError.F": "Join error: locked",
+  "settings.templates.row.room.joinError.G":
+    "Join error: creation disabled",
+  "settings.templates.row.room.joinError.H":
+    "Join error: registered users only",
+  "settings.templates.row.room.joinError.I": "Join error: VIP only",
+  "settings.templates.row.room.joinError.J": "Join error: too many rooms",
+  "settings.templates.row.room.joinError.K":
+    "Join error: invalid room name",
+  "settings.templates.row.room.joinError.N":
+    "Join error: joining too fast",
+  "settings.templates.row.room.joinError.O": "Join error: account too new",
+  "settings.templates.row.room.joinError.P": "Join error: members only",
+  "settings.templates.row.room.joinError.S": "Join error: unavailable",
+  "settings.templates.row.room.joinError.T": "Join error: room full",
+  "settings.templates.row.room.joinError.U":
+    "Join error: too many rooms joined",
+  "settings.templates.row.room.selfLeft": "You leave room",
+  "settings.templates.row.room.selfLogout": "You leave room (logout)",
+  "settings.templates.row.room.kicked": "You are kicked",
+  "settings.templates.row.room.kickedBy": "You are kicked by user",
+  "settings.templates.row.room.serverKicked": "You are kicked by server",
+  "settings.templates.row.room.selfIdle": "You leave room (idle)",
+  "settings.templates.row.room.selfLeftGeneric": "You leave room (code)",
+  "settings.templates.row.room.userLeft": "User leaves room",
+  "settings.templates.row.room.userLogout": "User leaves room (logout)",
+  "settings.templates.row.room.userKicked": "User kicked by operator",
+  "settings.templates.row.room.userKickedBy": "User kicked by user",
+  "settings.templates.row.room.userServerKicked": "User kicked by server",
+  "settings.templates.row.room.userIdle": "User leaves room (idle)",
+  "settings.templates.row.room.usersIdle": "Users leave room (idle)",
+  "settings.templates.row.room.userRemovedBy": "User removed by user",
+  "settings.templates.row.room.rights.op":
+    "Operator granted (by user)",
+  "settings.templates.row.room.rights.opSystem":
+    "Operator granted (system)",
+  "settings.templates.row.room.rights.deop":
+    "Operator removed (by user)",
+  "settings.templates.row.room.rights.deopSystem":
+    "Operator removed (system)",
+  "settings.templates.row.room.rights.mute": "User muted (by user)",
+  "settings.templates.row.room.rights.muteSystem": "User muted (system)",
+  "settings.templates.row.room.rights.demute": "User unmuted (by user)",
+  "settings.templates.row.room.rights.demuteSystem":
+    "User unmuted (system)",
+  "settings.templates.row.room.rights.deban": "User unbanned (by user)",
+  "settings.templates.row.room.rights.debanSystem":
+    "User unbanned (system)",
+  "settings.templates.row.room.status.nospam": "No-spam mode",
+  "settings.templates.row.room.status.notempops":
+    "Temp operators disabled",
+  "settings.templates.row.room.warned.self": "You are warned",
+  "settings.templates.row.room.warned.selfReason":
+    "You are warned (reason)",
+  "settings.templates.row.room.warned.other": "User warned",
+  "settings.templates.row.dialog.newIncoming": "Incoming dialog",
+  "settings.templates.row.dialog.blocked.toomany":
+    "Dialog blocked (too many)",
+  "settings.templates.row.dialog.blocked.contact":
+    "Dialog blocked (contact)",
+  "settings.templates.row.dialog.blocked.general": "Dialog blocked",
+  "settings.templates.row.dialog.state.online": "User online",
+  "settings.templates.row.dialog.state.offline": "User offline",
+  "settings.templates.row.dialog.state.reconnect": "User reconnecting",
+  "settings.templates.row.dialog.away.off": "User no longer away",
+  "settings.templates.row.dialog.away.on": "User away",
+  "settings.templates.row.dialog.away.onWithText":
+    "User away (with text)",
+  "settings.templates.row.dialog.status.nospam": "Dialog no-spam mode",
+  "settings.templates.row.connection.lost": "Connection lost",
+  "settings.templates.row.connection.restored":
+    "Connection restored",
+  "settings.templates.row.command.np.playing": "Playing",
+  "settings.templates.row.command.np.playingNoArtist":
+    "Playing (no artist)",
+  "settings.templates.row.command.np.paused": "Paused",
+  "settings.templates.row.command.np.pausedNoArtist":
+    "Paused (no artist)",
+  "settings.templates.row.command.np.nothingPlaying": "Nothing playing",
+  "settings.templates.hint":
+    "↑/↓: select · Enter: edit · Del: reset",
+  "settings.templates.hint.mouse":
+    "Mouse: click a row to edit, ↺ to reset",
+  "settings.templates.edit": "Edit: {name}",
+  "settings.templates.placeholder": "Template",
+  "settings.templates.editHint": "Enter: apply · Esc: cancel",
+  "settings.templates.variables": "Variables: {variables}",
+  "settings.templates.variablesNone": "none",
+  "settings.templates.preview": "Preview: {preview}",
+
   "settings.colors.subtitle":
     "Customize chat and interface colors. Changes apply immediately.",
   "settings.colors.group.chat": "Chat",
   "settings.colors.group.interface": "Interface",
   "settings.colors.hint":
-    "↑/↓: select · ←/→: color · Enter: edit hex · Del: reset · Esc: close",
+    "↑/↓: select · ←/→: color · Enter: edit hex · Del: reset",
   "settings.colors.hint.mouse":
     "Mouse: click ‹ › to change, the hex value to edit, ↺ to reset",
   "settings.colors.edit": "Hex color for {name}",
@@ -753,7 +856,6 @@ export const en = {
   "banlist.title": "Ban list",
   "banlist.room": "Room: {room}",
   "banlist.empty": "No banned users in this room.",
-  "banlist.hint": "Esc: close",
 
   "channels.title": "Channels",
   "channels.subtitle": "Select a channel and press Enter to join.",
@@ -761,8 +863,8 @@ export const en = {
   "channels.empty": "No channels available.",
   "channels.group": "Group",
   "channels.usersFull": "Full",
-  "channels.hint": "Up/Down: select · Enter: join · Esc: close",
-  "channels.retryHint": "Enter: retry · Esc: close",
+  "channels.hint": "Up/Down: select · Enter: join",
+  "channels.retryHint": "Enter: retry",
   "channels.joinFailed": "Could not join {channel}.",
   "channels.error.http": "Channel list request failed (HTTP error).",
   "channels.error.rateLimited":
@@ -878,7 +980,7 @@ export const en = {
   "clientMenu.settings": "Settings...",
   "clientMenu.detach": "Detach",
   "clientMenu.exit": "Exit",
-  "clientMenu.hint": "Up/Down: select · Enter: run · Esc: close",
+  "clientMenu.hint": "Up/Down: select · Enter: run",
 
   "userMenu.profile": "Profile...",
   "userMenu.assignColor": "Assign color...",
@@ -895,7 +997,7 @@ export const en = {
   "userMenu.serverKickBan": "Serverkick & Ban",
   "userMenu.serverMute": "Servermute",
   "userMenu.cancel": "-- cancel --",
-  "userMenu.hint": "Up/Down: select · Enter: run · Esc: close",
+  "userMenu.hint": "Up/Down: select · Enter: run",
   "userMenu.hidden":
     "[Messages from {nick} will be hidden until you re-enter the chat room.]",
   "userMenu.browserError": "Could not open the browser.",
@@ -905,7 +1007,7 @@ export const en = {
   "userColor.current": "Current: {color}",
   "userColor.default": "Default",
   "userColor.reset": "Reset to default",
-  "userColor.hint": "Arrows: select · Enter: apply · R: reset · Esc: close",
+  "userColor.hint": "Arrows: select · Enter: apply · R: reset",
   "userColor.applied": "Assigned {color} to {nick}.",
   "userColor.resetDone": "Removed color for {nick}.",
 } as const;

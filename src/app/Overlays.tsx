@@ -96,6 +96,16 @@ import {
 import type { MessageRef, ScrollRegister } from "./types";
 import type { ClientMenuEntry } from "./clientMenu";
 import type { UserMenuEntry } from "./userMenu";
+import {
+  TEMPLATE_DEFINITIONS,
+  TEMPLATE_GROUPS,
+  previewTemplate,
+  resolveNicknameTemplate,
+  resolveTemplate,
+  templateVariables,
+  type TemplateId,
+  type TemplateOverrides,
+} from "./templates";
 
 const LEFT_BUTTON = 0;
 
@@ -426,12 +436,6 @@ export function SessionOverlay(props: SessionOverlayProps): JSX.Element {
           {t("session.browserHint")}
         </text>
       </Show>
-
-      <CloseHint
-        text={t("session.hint")}
-        onClose={props.onClose}
-        marginTop={1}
-      />
     </ModalFrame>
   );
 }
@@ -506,12 +510,6 @@ export function SpotifyLoginOverlay(
           {t("spotify.login.browserHint")}
         </text>
       </Show>
-
-      <CloseHint
-        text={t("spotify.login.hint")}
-        onClose={props.onClose}
-        marginTop={1}
-      />
     </ModalFrame>
   );
 }
@@ -831,6 +829,10 @@ export interface SettingsOverlayProps {
   colorInput: string;
   colorInputError: boolean;
   transparentBackground: boolean;
+  templateOverrides: TemplateOverrides;
+  templateIndex: number;
+  editingTemplateId: TemplateId | null;
+  templateInput: string;
   onTransparentBackground(enabled: boolean): void;
   onSelect(index: number): void;
   onChange(index: number, direction: 1 | -1): void;
@@ -851,17 +853,28 @@ export interface SettingsOverlayProps {
   onColorInput(value: string): void;
   onCommitColorEdit(): void;
   onCancelColorEdit(): void;
+  onTemplateSelect(index: number): void;
+  onBeginTemplateEdit(id: TemplateId): void;
+  onTemplateInput(value: string): void;
+  onCommitTemplateEdit(): void;
+  onCancelTemplateEdit(): void;
+  onTemplateReset(id: TemplateId): void;
 }
 
 export function SettingsOverlay(props: SettingsOverlayProps): JSX.Element {
   const theme = useTheme();
   const dims = useTerminalDimensions();
   const blink = useBlinkingCursor(
-    () => props.editingPrivacyId !== null || props.editingColorId !== null,
+    () =>
+      props.editingPrivacyId !== null ||
+      props.editingColorId !== null ||
+      props.editingTemplateId !== null,
   );
   const cardWidth = () => Math.min(72, Math.max(36, dims().width - 6));
   const settingsCardHeight = () =>
-    Math.min(26, Math.max(16, dims().height - 4));
+    props.tab === "templates"
+      ? Math.min(30, Math.max(18, dims().height - 4))
+      : Math.min(26, Math.max(16, dims().height - 4));
   const [hoveredIndex, setHoveredIndex] = createSignal<number | null>(null);
   const [hoveredColorIndex, setHoveredColorIndex] = createSignal<number | null>(
     null,
@@ -872,11 +885,15 @@ export function SettingsOverlay(props: SettingsOverlayProps): JSX.Element {
   const [hoveredPrivacyIndex, setHoveredPrivacyIndex] = createSignal<
     number | null
   >(null);
+  const [hoveredTemplateIndex, setHoveredTemplateIndex] = createSignal<
+    number | null
+  >(null);
   const [hoveredTab, setHoveredTab] = createSignal<SettingsTab | null>(null);
   let generalScrollRef: ScrollBoxRenderable | null = null;
   let privacyScrollRef: ScrollBoxRenderable | null = null;
   let colorScrollRef: ScrollBoxRenderable | null = null;
   let formatScrollRef: ScrollBoxRenderable | null = null;
+  let templateScrollRef: ScrollBoxRenderable | null = null;
 
   const rows = createMemo(() => [
     {
@@ -1178,6 +1195,98 @@ export function SettingsOverlay(props: SettingsOverlayProps): JSX.Element {
     return typeof raw === "string" && normalizeHexColor(raw) !== null;
   };
 
+  interface TemplateRowModel {
+    id: TemplateId;
+    group: string;
+    index: number;
+    label: string;
+    value: string;
+    overridden: boolean;
+  }
+
+  const templateGroups = createMemo(() => {
+    const overrides = props.templateOverrides;
+    const rows: TemplateRowModel[] = TEMPLATE_DEFINITIONS.map(
+      (definition, index) => {
+        const raw = overrides[definition.id];
+        return {
+          id: definition.id,
+          group: definition.group,
+          index,
+          label: t(definition.labelKey),
+          value: resolveTemplate(definition.id, overrides),
+          overridden: typeof raw === "string" && raw.trim().length > 0,
+        };
+      },
+    );
+    return TEMPLATE_GROUPS.map((group) => ({
+      id: group.id,
+      label: t(group.labelKey),
+      rows: rows.filter((row) => row.group === group.id),
+    }));
+  });
+
+  const selectedTemplateIndex = () => {
+    if (TEMPLATE_DEFINITIONS.length <= 0) return 0;
+    return Math.max(
+      0,
+      Math.min(props.templateIndex, TEMPLATE_DEFINITIONS.length - 1),
+    );
+  };
+  const selectedTemplate = () =>
+    TEMPLATE_DEFINITIONS[selectedTemplateIndex()] ?? null;
+  const isTemplateSelected = (index: number) =>
+    index === selectedTemplateIndex();
+  const isTemplateHovered = (index: number) =>
+    hoveredTemplateIndex() === index;
+
+  const templateRowBackground = (index: number) => {
+    if (isTemplateSelected(index)) return theme.background.selected;
+    if (isTemplateHovered(index)) return theme.background.hovered;
+    return undefined;
+  };
+
+  const templateLabelColor = (index: number) =>
+    isTemplateSelected(index) || isTemplateHovered(index)
+      ? theme.text.base
+      : theme.text.muted;
+
+  const templateValueColor = (index: number) => {
+    if (isTemplateSelected(index)) return theme.accent[300];
+    if (isTemplateHovered(index)) return theme.text.base;
+    return theme.text.muted;
+  };
+
+  const editingTemplateDefinition = () =>
+    props.editingTemplateId
+      ? (TEMPLATE_DEFINITIONS.find(
+          (definition) => definition.id === props.editingTemplateId,
+        ) ?? null)
+      : null;
+
+  const templateVariablesText = () => {
+    const definition = selectedTemplate();
+    if (!definition) return t("settings.templates.variablesNone");
+    const names = templateVariables(definition.id);
+    if (names.length === 0) return t("settings.templates.variablesNone");
+    return names.map((name) => `\${${name}}`).join(", ");
+  };
+
+  const templatePreview = createMemo(() => {
+    const definition = selectedTemplate();
+    if (!definition) return "";
+    const locale = getLocale();
+    const editing = props.editingTemplateId === definition.id;
+    const template = editing
+      ? props.templateInput
+      : resolveTemplate(definition.id, props.templateOverrides, locale);
+    const nicknameTemplate =
+      editing && definition.id === "nickname"
+        ? props.templateInput
+        : resolveNicknameTemplate(props.templateOverrides, locale);
+    return previewTemplate(definition.id, template, nicknameTemplate, locale);
+  });
+
   const selectedDescription = () => {
     if (props.editingColorId) {
       const editing = editingDefinition();
@@ -1237,10 +1346,21 @@ export function SettingsOverlay(props: SettingsOverlayProps): JSX.Element {
     scroll.scrollChildIntoView(targetId, { align: "nearest" });
   });
 
+  createEffect(() => {
+    if (props.tab !== "templates") return;
+    const definition = selectedTemplate();
+    const scroll = templateScrollRef;
+    if (!definition || !scroll || scroll.isDestroyed) return;
+    scroll.scrollChildIntoView(`settings-template-${definition.id}`, {
+      align: "nearest",
+    });
+  });
+
   const changeTab = (tab: SettingsTab) => {
     if (tab === props.tab) return;
     props.onCancelPrivacyEdit();
     props.onCancelColorEdit();
+    props.onCancelTemplateEdit();
     props.onTabChange(tab);
   };
 
@@ -1421,18 +1541,49 @@ export function SettingsOverlay(props: SettingsOverlayProps): JSX.Element {
     props.onColorResetAll();
   };
 
+  const handleTemplateRowMouseDown = (
+    event: OpenTUIMouseEvent,
+    index: number,
+    id: TemplateId,
+  ) => {
+    if (event.button !== LEFT_BUTTON) return;
+    event.preventDefault();
+    event.stopPropagation();
+    props.onCancelTemplateEdit();
+    props.onTemplateSelect(index);
+    props.onBeginTemplateEdit(id);
+  };
+
+  const handleTemplateResetMouseDown = (
+    event: OpenTUIMouseEvent,
+    index: number,
+    id: TemplateId,
+  ) => {
+    if (event.button !== LEFT_BUTTON) return;
+    event.preventDefault();
+    event.stopPropagation();
+    props.onCancelTemplateEdit();
+    props.onTemplateSelect(index);
+    const raw = props.templateOverrides[id];
+    if (typeof raw === "string" && raw.trim().length > 0) {
+      props.onTemplateReset(id);
+    }
+  };
+
   const tabLabel = (tab: SettingsTab) => {
     if (tab === "general") return t("settings.tab.general");
     if (tab === "privacy") return t("settings.tab.privacy");
     if (tab === "colors") return t("settings.tab.colors");
-    return t("settings.tab.formatting");
+    if (tab === "formatting") return t("settings.tab.formatting");
+    return t("settings.tab.templates");
   };
 
   const tabSubtitle = () => {
     if (props.tab === "general") return t("settings.subtitle");
     if (props.tab === "privacy") return t("settings.privacy.subtitle");
     if (props.tab === "colors") return t("settings.colors.subtitle");
-    return t("settings.formatting.subtitle");
+    if (props.tab === "formatting") return t("settings.formatting.subtitle");
+    return t("settings.templates.subtitle");
   };
 
   return (
@@ -2450,6 +2601,255 @@ export function SettingsOverlay(props: SettingsOverlayProps): JSX.Element {
           {t("settings.hint.tabs")}
         </text>
       </Show>
+
+      <Show when={props.tab === "templates"}>
+        <scrollbox
+          ref={(el) => {
+            templateScrollRef = el ?? null;
+          }}
+          flexGrow={1}
+          flexShrink={1}
+          minHeight={0}
+          width="100%"
+          marginTop={1}
+          verticalScrollbarOptions={scrollbarOptions(theme)}
+        >
+          <box
+            flexDirection="column"
+            width="100%"
+            paddingRight={1}
+            paddingBottom={1}
+          >
+            <For each={templateGroups()}>
+              {(group, groupIndex) => (
+                <box
+                  flexDirection="column"
+                  width="100%"
+                  marginTop={groupIndex() > 0 ? 1 : 0}
+                >
+                  <text
+                    fg={theme.interactive[300]}
+                    wrapMode="none"
+                    selectable={false}
+                    flexShrink={0}
+                  >
+                    <b>{group.label}</b>
+                  </text>
+                  <For each={group.rows}>
+                    {(row) => {
+                      const selected = () => isTemplateSelected(row.index);
+                      const hovered = () => isTemplateHovered(row.index);
+                      return (
+                        <box
+                          id={`settings-template-${row.id}`}
+                          flexDirection="row"
+                          width="100%"
+                          height={1}
+                          flexShrink={0}
+                          alignItems="center"
+                          paddingLeft={1}
+                          paddingRight={1}
+                          backgroundColor={templateRowBackground(row.index)}
+                          onMouseOver={() =>
+                            setHoveredTemplateIndex(row.index)
+                          }
+                          onMouseOut={() =>
+                            setHoveredTemplateIndex((current) =>
+                              current === row.index ? null : current,
+                            )
+                          }
+                          onMouseDown={(event) =>
+                            handleTemplateRowMouseDown(
+                              event,
+                              row.index,
+                              row.id,
+                            )
+                          }
+                        >
+                          <box width={2} flexShrink={0}>
+                            <text
+                              wrapMode="none"
+                              selectable={false}
+                              fg={
+                                selected()
+                                  ? theme.accent[300]
+                                  : theme.text.faint
+                              }
+                            >
+                              {selected() ? "› " : "  "}
+                            </text>
+                          </box>
+                          <box flexGrow={1} minWidth={0}>
+                            <text
+                              wrapMode="none"
+                              truncate
+                              selectable={false}
+                              fg={templateLabelColor(row.index)}
+                            >
+                              <b>{row.label}</b>
+                            </text>
+                          </box>
+                          <box
+                            flexShrink={1}
+                            minWidth={0}
+                            paddingLeft={2}
+                          >
+                            <text
+                              wrapMode="none"
+                              truncate
+                              selectable={false}
+                              fg={templateValueColor(row.index)}
+                            >
+                              {row.value}
+                            </text>
+                          </box>
+                          <box
+                            width={2}
+                            flexShrink={0}
+                            justifyContent="flex-end"
+                            onMouseDown={(event) =>
+                              handleTemplateResetMouseDown(
+                                event,
+                                row.index,
+                                row.id,
+                              )
+                            }
+                          >
+                            <Show when={row.overridden}>
+                              <text
+                                wrapMode="none"
+                                selectable={false}
+                                fg={
+                                  selected() || hovered()
+                                    ? theme.accent[300]
+                                    : theme.text.muted
+                                }
+                              >
+                                ↺
+                              </text>
+                            </Show>
+                          </box>
+                        </box>
+                      );
+                    }}
+                  </For>
+                </box>
+              )}
+            </For>
+          </box>
+        </scrollbox>
+
+        <Show when={props.editingTemplateId}>
+          <box
+            flexDirection="column"
+            width="100%"
+            marginTop={1}
+            flexShrink={0}
+          >
+            <text
+              fg={theme.text.muted}
+              wrapMode="none"
+              truncate
+              flexShrink={0}
+            >
+              {t("settings.templates.edit", {
+                name: editingTemplateDefinition()
+                  ? t(editingTemplateDefinition()!.labelKey)
+                  : "",
+              })}
+            </text>
+            <box
+              width="100%"
+              height={3}
+              flexShrink={0}
+              border
+              borderStyle="rounded"
+              borderColor={theme.border.focused}
+              backgroundColor={theme.background.input}
+              paddingLeft={1}
+              paddingRight={1}
+            >
+              <input
+                width="100%"
+                value={props.templateInput}
+                focused
+                onInput={(value) => {
+                  blink.reset();
+                  props.onTemplateInput(value);
+                }}
+                placeholder={t("settings.templates.placeholder")}
+                placeholderColor={theme.text.faint}
+                backgroundColor={theme.background.input}
+                focusedBackgroundColor={theme.background.input}
+                textColor={theme.text.base}
+                focusedTextColor={theme.text.base}
+                cursorColor={theme.accent[300]}
+                showCursor={false}
+              />
+            </box>
+            <text
+              fg={theme.text.faint}
+              wrapMode="none"
+              truncate
+              width="100%"
+            >
+              {t("settings.templates.editHint")}
+            </text>
+          </box>
+        </Show>
+
+        <box
+          flexDirection="column"
+          width="100%"
+          marginTop={1}
+          flexShrink={0}
+        >
+          <text
+            fg={theme.text.faint}
+            wrapMode="word"
+            width="100%"
+            flexShrink={0}
+          >
+            {t("settings.templates.variables", {
+              variables: templateVariablesText(),
+            })}
+          </text>
+          <text
+            fg={theme.text.base}
+            wrapMode="word"
+            width="100%"
+            flexShrink={0}
+          >
+            {t("settings.templates.preview", {
+              preview: templatePreview(),
+            })}
+          </text>
+        </box>
+
+        <Show when={!props.editingTemplateId}>
+          <CloseHint
+            text={t("settings.templates.hint")}
+            onClose={props.onClose}
+            marginTop={1}
+          />
+          <text
+            fg={theme.text.faint}
+            wrapMode="word"
+            width="100%"
+            flexShrink={0}
+          >
+            {t("settings.templates.hint.mouse")}
+          </text>
+          <text
+            fg={theme.text.faint}
+            wrapMode="word"
+            width="100%"
+            flexShrink={0}
+          >
+            {t("settings.hint.tabs")}
+          </text>
+        </Show>
+      </Show>
     </ModalFrame>
   );
 }
@@ -3085,11 +3485,6 @@ export function BanListOverlay(props: BanListOverlayProps): JSX.Element {
           </Show>
         </box>
       </scrollbox>
-      <CloseHint
-        text={t("banlist.hint")}
-        onClose={props.onClose}
-        marginTop={1}
-      />
     </ModalFrame>
   );
 }
@@ -3434,11 +3829,6 @@ export function RoomInfoOverlay(props: RoomInfoOverlayProps): JSX.Element {
       <text fg={theme.text.muted} wrapMode="word" width="100%" marginTop={1}>
         {topicText()}
       </text>
-      <CloseHint
-        text={t("room.info.hint")}
-        onClose={props.onClose}
-        marginTop={1}
-      />
     </ModalFrame>
   );
 }

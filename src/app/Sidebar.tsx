@@ -25,6 +25,7 @@ import {
   type TextFormatting,
 } from "./settings";
 import { DialogProfile, type DialogProfileState } from "./DialogProfile";
+import { ShimmerText } from "./ShimmerText";
 import { userBracketColor, userNickColor } from "./userColors";
 
 export interface SidebarProps {
@@ -38,6 +39,8 @@ export interface SidebarProps {
   onSelectConsole?(): void;
   onSelectRoom?(room: string): void;
   onSelectDialog?(nick: string): void;
+  onCloseRoom?(room: string): void;
+  onCloseDialog?(nick: string): void;
   onSelectUser?(nick: string): void;
   selectedUser?: string | null;
   textFormatting?: TextFormatting;
@@ -45,6 +48,88 @@ export interface SidebarProps {
 
 const AWAY_MARKER = "💤 ";
 const LEFT_BUTTON = 0;
+const BASE_ACTIVITY_DURATION_MS = 1200;
+const ACTIVITY_DURATION_STEP_MS = 70;
+const MIN_ACTIVITY_DURATION_MS = 380;
+const MAX_ACTIVITY_LEVEL = 12;
+
+interface SectionActivity {
+  count: number;
+  mentions: number;
+}
+
+function activityDurationMs(activity: number): number {
+  const level = Math.max(
+    1,
+    Math.min(MAX_ACTIVITY_LEVEL, Math.ceil(activity)),
+  );
+  return Math.max(
+    MIN_ACTIVITY_DURATION_MS,
+    BASE_ACTIVITY_DURATION_MS - (level - 1) * ACTIVITY_DURATION_STEP_MS,
+  );
+}
+
+interface SectionHeaderProps {
+  title: string;
+  collapsed: boolean;
+  activity: SectionActivity;
+  hovered: boolean;
+  onHover(hovered: boolean): void;
+  onToggle(): void;
+}
+
+function SectionHeader(props: SectionHeaderProps): JSX.Element {
+  const theme = useTheme();
+  const animated = () =>
+    props.collapsed && props.activity.count > 0;
+
+  return (
+    <box
+      flexDirection="row"
+      width="100%"
+      height={1}
+      backgroundColor={
+        props.hovered ? theme.background.hovered : undefined
+      }
+      onMouseOver={() => props.onHover(true)}
+      onMouseOut={() => props.onHover(false)}
+      onMouseDown={(event) => {
+        if (event.button !== LEFT_BUTTON) return;
+        event.preventDefault();
+        event.stopPropagation();
+        props.onToggle();
+      }}
+    >
+      <text wrapMode="none" selectable={false} fg={theme.text.faint}>
+        {props.collapsed ? "▸ " : "▾ "}
+      </text>
+      <Show
+        when={animated()}
+        fallback={
+          <text
+            wrapMode="none"
+            selectable={false}
+            fg={theme.text.muted}
+          >
+            <b>{props.title}</b>
+          </text>
+        }
+      >
+        <ShimmerText
+          text={props.title}
+          baseColor={theme.text.muted}
+          highlightColor={
+            props.activity.mentions > 0
+              ? theme.chat.mention
+              : theme.text.base
+          }
+          durationMs={activityDurationMs(props.activity.count)}
+          bold
+        />
+      </Show>
+    </box>
+  );
+}
 
 function wrappedLineCount(text: string, maxWidth: number): number {
   const width = Math.max(1, Math.floor(maxWidth));
@@ -76,8 +161,12 @@ function wrappedLineCount(text: string, maxWidth: number): number {
 export function Sidebar(props: SidebarProps): JSX.Element {
   const theme = useTheme();
   const [hoveredKey, setHoveredKey] = createSignal<string | null>(null);
+  const [hoveredCloseKey, setHoveredCloseKey] =
+    createSignal<string | null>(null);
   const [profileScroll, setProfileScroll] =
     createSignal<ScrollBoxRenderable | null>(null);
+  const [roomsCollapsed, setRoomsCollapsed] = createSignal(false);
+  const [dialogsCollapsed, setDialogsCollapsed] = createSignal(false);
 
   const handleRowMouseDown = (
     event: OpenTUIMouseEvent,
@@ -90,11 +179,49 @@ export function Sidebar(props: SidebarProps): JSX.Element {
     onSelect();
   };
 
+  const handleCloseMouseDown = (
+    event: OpenTUIMouseEvent,
+    onClose?: () => void,
+  ) => {
+    if (event.button !== LEFT_BUTTON) return;
+    if (!onClose) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onClose();
+  };
+
   const hoverBackground = (key: string) =>
     hoveredKey() === key ? theme.background.hovered : undefined;
 
   const clearHover = (key: string) =>
     setHoveredKey((current) => (current === key ? null : current));
+
+  const clearCloseHover = (key: string) =>
+    setHoveredCloseKey((current) => (current === key ? null : current));
+
+  const closeButton = (key: string, onClose?: () => void) => (
+    <Show when={onClose}>
+      <box
+        flexShrink={0}
+        paddingLeft={1}
+        onMouseOver={() => setHoveredCloseKey(key)}
+        onMouseOut={() => clearCloseHover(key)}
+        onMouseDown={(event) => handleCloseMouseDown(event, onClose)}
+      >
+        <text
+          wrapMode="none"
+          selectable={false}
+          fg={
+            hoveredCloseKey() === key
+              ? theme.text.base
+              : theme.text.faint
+          }
+        >
+          ×
+        </text>
+      </box>
+    </Show>
+  );
 
   const userColor = (user: RoomUserEntry) => userNickColor(theme, user);
 
@@ -126,17 +253,50 @@ export function Sidebar(props: SidebarProps): JSX.Element {
 
   const sectionTextWidth = () => Math.max(1, props.width - 3);
 
+  const roomActivity = createMemo<SectionActivity>(() => {
+    let unread = 0;
+    let mentions = 0;
+    for (const key of props.state.roomOrder) {
+      const room = props.state.rooms[key];
+      if (!room) continue;
+      unread += Math.max(0, room.unread);
+      mentions += Math.max(0, room.mentions);
+    }
+    return { count: unread + mentions, mentions };
+  });
+
+  const dialogActivity = createMemo<SectionActivity>(() => {
+    let unread = 0;
+    let mentions = 0;
+    for (const key of props.state.dialogOrder) {
+      const dialog = props.state.dialogs[key];
+      if (!dialog) continue;
+      unread += Math.max(0, dialog.unread);
+      mentions += Math.max(0, dialog.mentions);
+    }
+    return { count: unread + mentions, mentions };
+  });
+
   const roomsSectionHeight = () =>
-    props.state.roomOrder.length > 0
-      ? 1 + props.state.roomOrder.length
-      : 1 +
-        wrappedLineCount(t("sidebar.empty.rooms"), sectionTextWidth());
+    roomsCollapsed()
+      ? 1
+      : props.state.roomOrder.length > 0
+        ? 1 + props.state.roomOrder.length
+        : 1 +
+          wrappedLineCount(t("sidebar.empty.rooms"), sectionTextWidth());
 
   const dialogsSectionHeight = () =>
-    props.state.dialogOrder.length > 0
-      ? 1 + props.state.dialogOrder.length
-      : 1 +
-        wrappedLineCount(t("sidebar.empty.dialogs"), sectionTextWidth());
+    dialogsCollapsed()
+      ? 1
+      : props.state.dialogOrder.length > 0
+        ? 1 + props.state.dialogOrder.length
+        : 1 +
+          wrappedLineCount(t("sidebar.empty.dialogs"), sectionTextWidth());
+
+  const toggleSection = (key: string) => {
+    if (key === "rooms") setRoomsCollapsed((value) => !value);
+    else if (key === "dialogs") setDialogsCollapsed((value) => !value);
+  };
 
   const topContentHeight = createMemo(
     () =>
@@ -239,79 +399,98 @@ export function Sidebar(props: SidebarProps): JSX.Element {
             paddingLeft={1}
             paddingRight={1}
           >
-            <text fg={theme.text.muted}>
-              <b>{t("sidebar.rooms")}</b>
-            </text>
-            <Show
-              when={props.state.roomOrder.length > 0}
-              fallback={
-                <text fg={theme.text.faint} wrapMode="word">
-                  {t("sidebar.empty.rooms")}
-                </text>
+            <SectionHeader
+              title={t("sidebar.rooms")}
+              collapsed={roomsCollapsed()}
+              activity={roomActivity()}
+              hovered={hoveredKey() === "section:rooms"}
+              onHover={(hovered) =>
+                hovered
+                  ? setHoveredKey("section:rooms")
+                  : clearHover("section:rooms")
               }
-            >
-              <For each={props.state.roomOrder}>
-                {(key) => {
-                  const room = () => props.state.rooms[key];
-                  const active = () => props.activeRoom?.name === key;
-                  const label = () =>
-                    (room()?.visibleName ?? key).toLowerCase();
-                  const suffix = () => {
-                    const r = room();
-                    if (!r) return "";
-                    if (r.status === "joining") return ` (${t("sidebar.joining")})`;
-                    if (r.status === "failed") return ` (${t("sidebar.failed")})`;
-                    return "";
-                  };
-                  const hoverKey = () => `room:${key}`;
-                  return (
-                    <box
-                      flexDirection="row"
-                      width="100%"
-                      height={1}
-                      backgroundColor={hoverBackground(hoverKey())}
-                      onMouseOver={() => setHoveredKey(hoverKey())}
-                      onMouseOut={() => clearHover(hoverKey())}
-                      onMouseDown={(event) =>
-                        handleRowMouseDown(event, () =>
-                          props.onSelectRoom?.(key),
-                        )
-                      }
-                    >
-                      <text
-                        wrapMode="none"
-                        truncate
+              onToggle={() => toggleSection("rooms")}
+            />
+            <Show when={!roomsCollapsed()}>
+              <Show
+                when={props.state.roomOrder.length > 0}
+                fallback={
+                  <text fg={theme.text.faint} wrapMode="word">
+                    {t("sidebar.empty.rooms")}
+                  </text>
+                }
+              >
+                <For each={props.state.roomOrder}>
+                  {(key) => {
+                    const room = () => props.state.rooms[key];
+                    const active = () => props.activeRoom?.name === key;
+                    const label = () =>
+                      (room()?.visibleName ?? key).toLowerCase();
+                    const suffix = () => {
+                      const r = room();
+                      if (!r) return "";
+                      if (r.status === "joining") return ` (${t("sidebar.joining")})`;
+                      if (r.status === "failed") return ` (${t("sidebar.failed")})`;
+                      return "";
+                    };
+                    const hoverKey = () => `room:${key}`;
+                    return (
+                      <box
+                        flexDirection="row"
                         width="100%"
-                        selectable={false}
-                        fg={theme.text.base}
+                        height={1}
+                        backgroundColor={hoverBackground(hoverKey())}
+                        onMouseOver={() => setHoveredKey(hoverKey())}
+                        onMouseOut={() => clearHover(hoverKey())}
+                        onMouseDown={(event) =>
+                          handleRowMouseDown(event, () =>
+                            props.onSelectRoom?.(key),
+                          )
+                        }
                       >
-                        <span style={{ fg: active() ? theme.accent[300] : theme.text.faint }}>
-                          {active() ? "› " : "  "}
-                        </span>
-                        <span style={{ fg: theme.accent[300] }}>#</span>
-                        <span
-                          style={{
-                            fg: active()
-                              ? theme.text.base
-                              : (room()?.unread ?? 0) > 0
-                                ? theme.status.info
-                                : theme.text.muted,
-                          }}
-                        >
-                          {label()}
-                        </span>
-                        <span style={{ fg: theme.text.faint }}>{suffix()}</span>
-                        <Show when={(room()?.mentions ?? 0) > 0}>
-                          <span style={{ fg: theme.status.warning }}>
-                            {" "}
-                            ({room()?.mentions})
-                          </span>
-                        </Show>
-                      </text>
-                    </box>
-                  );
-                }}
-              </For>
+                        <box flexGrow={1} minWidth={0}>
+                          <text
+                            wrapMode="none"
+                            truncate
+                            width="100%"
+                            selectable={false}
+                            fg={theme.text.base}
+                          >
+                            <span style={{ fg: active() ? theme.accent[300] : theme.text.faint }}>
+                              {active() ? "› " : "  "}
+                            </span>
+                            <span style={{ fg: theme.accent[300] }}>#</span>
+                            <span
+                              style={{
+                                fg: active()
+                                  ? theme.text.base
+                                  : (room()?.unread ?? 0) > 0
+                                    ? theme.status.info
+                                    : theme.text.muted,
+                              }}
+                            >
+                              {label()}
+                            </span>
+                            <span style={{ fg: theme.text.faint }}>{suffix()}</span>
+                            <Show when={(room()?.mentions ?? 0) > 0}>
+                              <span style={{ fg: theme.status.warning }}>
+                                {" "}
+                                ({room()?.mentions})
+                              </span>
+                            </Show>
+                          </text>
+                        </box>
+                        {closeButton(
+                          `${hoverKey()}:close`,
+                          props.onCloseRoom
+                            ? () => props.onCloseRoom?.(key)
+                            : undefined,
+                        )}
+                      </box>
+                    );
+                  }}
+                </For>
+              </Show>
             </Show>
           </box>
 
@@ -329,67 +508,86 @@ export function Sidebar(props: SidebarProps): JSX.Element {
             paddingLeft={1}
             paddingRight={1}
           >
-            <text fg={theme.text.muted}>
-              <b>{t("sidebar.dialogs")}</b>
-            </text>
-            <Show
-              when={props.state.dialogOrder.length > 0}
-              fallback={
-                <text fg={theme.text.faint} wrapMode="word">
-                  {t("sidebar.empty.dialogs")}
-                </text>
+            <SectionHeader
+              title={t("sidebar.dialogs")}
+              collapsed={dialogsCollapsed()}
+              activity={dialogActivity()}
+              hovered={hoveredKey() === "section:dialogs"}
+              onHover={(hovered) =>
+                hovered
+                  ? setHoveredKey("section:dialogs")
+                  : clearHover("section:dialogs")
               }
-            >
-              <For each={props.state.dialogOrder}>
-                {(key) => {
-                  const dialog = () => props.state.dialogs[key];
-                  const active = () => props.activeDialog?.nick.toLowerCase() === key;
-                  const hoverKey = () => `dialog:${key}`;
-                  return (
-                    <box
-                      flexDirection="row"
-                      width="100%"
-                      height={1}
-                      backgroundColor={hoverBackground(hoverKey())}
-                      onMouseOver={() => setHoveredKey(hoverKey())}
-                      onMouseOut={() => clearHover(hoverKey())}
-                      onMouseDown={(event) =>
-                        handleRowMouseDown(event, () =>
-                          props.onSelectDialog?.(key),
-                        )
-                      }
-                    >
-                      <text
-                        wrapMode="none"
-                        truncate
+              onToggle={() => toggleSection("dialogs")}
+            />
+            <Show when={!dialogsCollapsed()}>
+              <Show
+                when={props.state.dialogOrder.length > 0}
+                fallback={
+                  <text fg={theme.text.faint} wrapMode="word">
+                    {t("sidebar.empty.dialogs")}
+                  </text>
+                }
+              >
+                <For each={props.state.dialogOrder}>
+                  {(key) => {
+                    const dialog = () => props.state.dialogs[key];
+                    const active = () => props.activeDialog?.nick.toLowerCase() === key;
+                    const hoverKey = () => `dialog:${key}`;
+                    return (
+                      <box
+                        flexDirection="row"
                         width="100%"
-                        selectable={false}
-                        fg={theme.text.base}
+                        height={1}
+                        backgroundColor={hoverBackground(hoverKey())}
+                        onMouseOver={() => setHoveredKey(hoverKey())}
+                        onMouseOut={() => clearHover(hoverKey())}
+                        onMouseDown={(event) =>
+                          handleRowMouseDown(event, () =>
+                            props.onSelectDialog?.(key),
+                          )
+                        }
                       >
-                        <span style={{ fg: active() ? theme.accent[300] : theme.text.faint }}>
-                          {active() ? "› " : "  "}
-                        </span>
-                        <span style={{ fg: theme.accent[300] }}>@</span>
-                        <span style={{ fg: active() ? theme.text.base : theme.text.muted }}>
-                          {(dialog()?.nick ?? key).toLowerCase()}
-                        </span>
-                        <Show when={dialog()?.away}>
-                          <span style={{ fg: theme.status.warning }}>
-                            {" "}
-                            [{t("sidebar.badge.away")}]
-                          </span>
-                        </Show>
-                        <Show when={(dialog()?.unread ?? 0) > 0}>
-                          <span style={{ fg: theme.status.warning }}>
-                            {" "}
-                            ({dialog()?.unread})
-                          </span>
-                        </Show>
-                      </text>
-                    </box>
-                  );
-                }}
-              </For>
+                        <box flexGrow={1} minWidth={0}>
+                          <text
+                            wrapMode="none"
+                            truncate
+                            width="100%"
+                            selectable={false}
+                            fg={theme.text.base}
+                          >
+                            <span style={{ fg: active() ? theme.accent[300] : theme.text.faint }}>
+                              {active() ? "› " : "  "}
+                            </span>
+                            <span style={{ fg: theme.accent[300] }}>@</span>
+                            <span style={{ fg: active() ? theme.text.base : theme.text.muted }}>
+                              {(dialog()?.nick ?? key).toLowerCase()}
+                            </span>
+                            <Show when={dialog()?.away}>
+                              <span style={{ fg: theme.status.info }}>
+                                {" "}
+                                {AWAY_MARKER.trimEnd()}
+                              </span>
+                            </Show>
+                            <Show when={(dialog()?.unread ?? 0) > 0}>
+                              <span style={{ fg: theme.status.warning }}>
+                                {" "}
+                                ({dialog()?.unread})
+                              </span>
+                            </Show>
+                          </text>
+                        </box>
+                        {closeButton(
+                          `${hoverKey()}:close`,
+                          props.onCloseDialog
+                            ? () => props.onCloseDialog?.(key)
+                            : undefined,
+                        )}
+                      </box>
+                    );
+                  }}
+                </For>
+              </Show>
             </Show>
           </box>
         </box>

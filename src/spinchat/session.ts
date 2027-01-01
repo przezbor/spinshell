@@ -216,8 +216,9 @@ export function buildLogoutUrl(
 }
 
 // web-session ueber den logout-link ungueltig machen: genau ein get-request ohne
-// wiederholungen, redirects nicht verfolgen; 2xx/3xx gelten als erfolg, fehler als
-// sessionerror ohne session/secret im text.
+// wiederholungen, redirects nicht verfolgen; der server ordnet die session nur ueber
+// die session-cookies zu, deshalb session1/session2 mitschicken. 2xx/3xx gelten als
+// erfolg, fehler als sessionerror ohne session/secret im text.
 export async function invalidateSession(options: LogoutOptions): Promise<void> {
   const {
     target,
@@ -228,6 +229,11 @@ export async function invalidateSession(options: LogoutOptions): Promise<void> {
   } = options;
 
   if (session.length === 0 && secret.length === 0) return;
+
+  const headers: Record<string, string> = { Accept: "text/html" };
+  if (session.length > 0) {
+    headers.Cookie = `session1=${session}; session2=${session}`;
+  }
 
   const controller = new AbortController();
   let timedOut = false;
@@ -249,7 +255,7 @@ export async function invalidateSession(options: LogoutOptions): Promise<void> {
       response = await fetchImpl(buildLogoutUrl(target, session, secret), {
         method: "GET",
         redirect: "manual",
-        headers: { Accept: "text/html" },
+        headers,
         signal: controller.signal,
       });
     } catch {

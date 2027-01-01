@@ -7,7 +7,13 @@ import {
   type BoxRenderable,
   type ScrollBoxRenderable,
 } from "@opentui/core";
-import { formatTime, getLocale, t, tKey, type LocaleCode } from "../i18n";
+import {
+  formatTime,
+  getLocale,
+  t,
+  translate,
+  type LocaleCode,
+} from "../i18n";
 import type { RoomUserEntry, TranscriptEntry } from "../spinchat/chat/client";
 import { extractEmbedLink, type EmbedLink } from "../spinchat/embeds";
 import { EmbedCard, embedCardHeight } from "./EmbedCard";
@@ -25,8 +31,19 @@ import {
   DEFAULT_TEXT_FORMATTING,
   textFormatStyle,
   type ImageProtocolPreference,
+  type TextFormat,
   type TextFormatting,
 } from "./settings";
+import {
+  applyNicknameTemplate,
+  renderNicknameSegments,
+  resolveEntryTemplate,
+  resolveNicknameTemplate,
+  segmentsToText,
+  templateSignature,
+  type TemplateOverrides,
+  type TemplateSegment,
+} from "./templates";
 import {
   createViewportPresence,
   type ViewportPresence,
@@ -54,6 +71,7 @@ export interface TranscriptProps {
   showTimestamps?: boolean;
   userColors?: UserColors;
   textFormatting?: TextFormatting;
+  templateOverrides?: TemplateOverrides;
   embedPreviewCache: EmbedPreviewCache;
   embedArtworkCache: EmbedArtworkCache;
   active?: boolean;
@@ -67,12 +85,14 @@ interface ColumnWidths {
 
 interface EntryMetrics {
   prefixWidth: number;
+  nicknameTemplate: string;
   timeLocale: LocaleCode | null;
   timeWidth: number;
 }
 
 interface EntryTextMetrics {
   locale: LocaleCode;
+  signature: string;
   text: string;
   link: EmbedLink | null;
   width: number;
@@ -105,16 +125,9 @@ const EMPTY_WINDOW: WindowSlice = {
   entries: EMPTY_ENTRIES,
 };
 
-function entryContentText(entry: TranscriptEntry): string {
-  if (entry.key) return tKey(entry.key, entry.params);
+function entryContentText(entry: TranscriptEntry, locale: LocaleCode): string {
+  if (entry.key) return translate(locale, entry.key, entry.params);
   return entry.text ?? "";
-}
-
-function entryDisplayText(entry: TranscriptEntry, content: string): string {
-  if (entry.type === "emote") return `* ${content}`;
-  if (entry.type === "system") return `[${content}]`;
-  if (entry.type === "notice") return `${t("transcript.noticePrefix")} ${content}`;
-  return content;
 }
 
 function entryEmbedLink(
@@ -132,14 +145,49 @@ function prefixMarker(entry: TranscriptEntry): "-->" | "<--" | "-!-" | null {
   return null;
 }
 
-function entryMetrics(entry: TranscriptEntry): EntryMetrics {
+function resolveEntry(
+  entry: TranscriptEntry,
+  overrides: TemplateOverrides | undefined,
+  locale: LocaleCode,
+) {
+  if (entry.type === "message" || entry.type === "emote") {
+    return resolveEntryTemplate(
+      {
+        type: entry.type,
+        text: entryContentText(entry, locale),
+        nick: entry.nick,
+      },
+      overrides,
+      locale,
+    );
+  }
+  if (entry.key) {
+    return resolveEntryTemplate(
+      { type: entry.type, key: entry.key, params: entry.params },
+      overrides,
+      locale,
+    );
+  }
+  return resolveEntryTemplate(
+    { type: entry.type, text: entry.text ?? "" },
+    overrides,
+    locale,
+  );
+}
+
+function entryMetrics(
+  entry: TranscriptEntry,
+  nicknameTemplate: string,
+): EntryMetrics {
   let metrics = entryMetricsCache.get(entry);
-  if (metrics) return metrics;
+  if (metrics && metrics.nicknameTemplate === nicknameTemplate) return metrics;
   let prefixWidth = 0;
   if (entry.type === "message" || entry.type === "emote") {
     const nickText = entry.nick;
     if (nickText) {
-      const nickWidth = Bun.stringWidth(`<${nickText}>`);
+      const nickWidth = Bun.stringWidth(
+        applyNicknameTemplate(nickText, nicknameTemplate),
+      );
       if (nickWidth > prefixWidth) prefixWidth = nickWidth;
     }
   }
@@ -148,43 +196,14 @@ function entryMetrics(entry: TranscriptEntry): EntryMetrics {
     const markerWidth = Bun.stringWidth(marker);
     if (markerWidth > prefixWidth) prefixWidth = markerWidth;
   }
-  metrics = { prefixWidth, timeLocale: null, timeWidth: 0 };
+  metrics = {
+    prefixWidth,
+    nicknameTemplate,
+    timeLocale: null,
+    timeWidth: 0,
+  };
   entryMetricsCache.set(entry, metrics);
   return metrics;
-}
-
-const EVENT_NICK_PARAM_KEYS = ["nick", "user", "op", "by", "nicks"] as const;
-
-interface EventSegment {
-  text: string;
-  color: string;
-  nick?: boolean;
-}
-
-function sameEventSegments(
-  previous: EventSegment[],
-  next: EventSegment[],
-): boolean {
-  if (previous.length !== next.length) return false;
-  for (let i = 0; i < previous.length; i += 1) {
-    const a = previous[i]!;
-    const b = next[i]!;
-    if (a.text !== b.text || a.color !== b.color || a.nick !== b.nick) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function eventMarker(params: NonNullable<TranscriptEntry["params"]>): string {
-  const values: string[] = [];
-  for (const value of Object.values(params)) {
-    if (typeof value === "string") values.push(value);
-    else if (Array.isArray(value)) values.push(...value);
-  }
-  let marker = "\uE000";
-  while (values.some((value) => value.includes(marker))) marker += "\uE000";
-  return marker;
 }
 
 function eventNickValue<T>(
@@ -200,6 +219,59 @@ function eventNickValue<T>(
   return undefined;
 }
 
+interface StyledSpan {
+  text: string;
+  style: { fg: string; bold?: true; italic?: true };
+}
+
+function spanStyle(
+  fg: string,
+  format: TextFormat,
+  bold = false,
+): StyledSpan["style"] {
+  const style: StyledSpan["style"] = { fg, ...textFormatStyle(format) };
+  if (bold) style.bold = true;
+  return style;
+}
+
+function noticeSpans(
+  segments: readonly TemplateSegment[],
+  prefix: string,
+  fg: string,
+  format: TextFormat,
+): StyledSpan[] {
+  const display = segmentsToText(segments);
+  const spans: StyledSpan[] = [];
+  if (prefix.length === 0 || !display.startsWith(prefix)) {
+    for (const segment of segments) {
+      if (segment.text.length === 0) continue;
+      spans.push({ text: segment.text, style: spanStyle(fg, format) });
+    }
+    return spans;
+  }
+  let remaining = prefix.length;
+  for (const segment of segments) {
+    if (segment.text.length === 0) continue;
+    if (remaining <= 0) {
+      spans.push({ text: segment.text, style: spanStyle(fg, format) });
+      continue;
+    }
+    if (segment.text.length <= remaining) {
+      spans.push({ text: segment.text, style: spanStyle(fg, format, true) });
+      remaining -= segment.text.length;
+      continue;
+    }
+    const head = segment.text.slice(0, remaining);
+    const tail = segment.text.slice(remaining);
+    spans.push({ text: head, style: spanStyle(fg, format, true) });
+    if (tail.length > 0) {
+      spans.push({ text: tail, style: spanStyle(fg, format) });
+    }
+    remaining = 0;
+  }
+  return spans;
+}
+
 function EntryView(props: {
   entry: TranscriptEntry;
   columns: ColumnWidths;
@@ -213,6 +285,7 @@ function EntryView(props: {
   showTimestamps: boolean;
   userColors?: UserColors;
   textFormatting: TextFormatting;
+  templateOverrides?: TemplateOverrides;
   embedPreviewCache: EmbedPreviewCache;
   embedArtworkCache: EmbedArtworkCache;
   presence: ViewportPresence;
@@ -223,10 +296,14 @@ function EntryView(props: {
   const entry = props.entry;
   const type = entry.type;
   const formatting = () => props.textFormatting;
-  const content = () => {
-    if (entry.key) return tKey(entry.key, entry.params);
-    return entry.text ?? "";
-  };
+  const locale = () => getLocale();
+  const content = () => entryContentText(entry, locale());
+  const resolved = createMemo(() =>
+    resolveEntry(entry, props.templateOverrides, locale()),
+  );
+  const nicknameTemplate = createMemo(() =>
+    resolveNicknameTemplate(props.templateOverrides, locale()),
+  );
   const timeLabel = () => `[${formatTime(entry.ts)}]`;
   const hasNick = type === "message" || type === "emote";
   const marker = hasNick ? null : prefixMarker(entry);
@@ -237,103 +314,6 @@ function EntryView(props: {
     if (entry.direction === "in") return theme.chat.joinText;
     return theme.chat.systemText;
   };
-  const eventSegments =
-    type === "system"
-      ? createMemo<EventSegment[]>((previous) => {
-          const finish = (segments: EventSegment[]): EventSegment[] =>
-            previous && sameEventSegments(previous, segments)
-              ? previous
-              : segments;
-          const single = (text: string): EventSegment[] => [
-            { text, color: eventTextColor() },
-          ];
-          const params = entry.params;
-          if (!entry.key || !params) return finish(single(content()));
-          const eventMarkerText = eventMarker(params);
-          const colors = new Map<string, string>();
-          const markedParams: Record<
-            string,
-            string | number | readonly string[]
-          > = { ...params };
-          let hasNickParam = false;
-          const wrapNick = (nick: string): string => {
-            const bracketId = String(colors.size);
-            const baseId = String(colors.size + 1);
-            const user = props.users
-              ? findRoomUser(props.users, nick)
-              : undefined;
-            const status =
-              eventNickValue(entry.nickStatuses, nick) ?? user?.status;
-            const rights =
-              user?.rights ?? eventNickValue(entry.nickRights, nick);
-            colors.set(
-              bracketId,
-              userBracketColor(
-                theme,
-                status !== undefined ? { status } : undefined,
-              ),
-            );
-            colors.set(
-              baseId,
-              resolveNickColor(theme, {
-                nick,
-                self:
-                  props.ownNick !== undefined &&
-                  nick.toLowerCase() === props.ownNick.toLowerCase(),
-                users: props.users,
-                status,
-                rights,
-              }),
-            );
-            hasNickParam = true;
-            return (
-              `${eventMarkerText}${bracketId}${eventMarkerText}<` +
-              `${eventMarkerText}${baseId}${eventMarkerText}${nick}` +
-              `${eventMarkerText}${bracketId}${eventMarkerText}>` +
-              `${eventMarkerText}e${eventMarkerText}`
-            );
-          };
-          for (const key of EVENT_NICK_PARAM_KEYS) {
-            const value = params[key];
-            if (typeof value === "string") {
-              if (value.length > 0 && value !== "-") {
-                markedParams[key] = wrapNick(value);
-              }
-            } else if (Array.isArray(value)) {
-              markedParams[key] = value.map((item) =>
-                item.length > 0 && item !== "-" ? wrapNick(item) : item,
-              );
-            }
-          }
-          if (!hasNickParam) return finish(single(content()));
-          const marked = tKey(entry.key, markedParams);
-          const segments: EventSegment[] = [];
-          const markerPattern = new RegExp(
-            `${eventMarkerText}(\\d+|e)${eventMarkerText}`,
-            "g",
-          );
-          let active: string | null = null;
-          let last = 0;
-          let match: RegExpExecArray | null;
-          const pushText = (text: string): void => {
-            if (!text) return;
-            const color =
-              active !== null
-                ? (colors.get(active) ?? eventTextColor())
-                : eventTextColor();
-            const nick = active !== null;
-            segments.push({ text, color, ...(nick ? { nick: true } : {}) });
-          };
-          while ((match = markerPattern.exec(marked)) !== null) {
-            pushText(marked.slice(last, match.index));
-            const code = match[1];
-            active = code === "e" ? null : (code ?? null);
-            last = match.index + match[0].length;
-          }
-          pushText(marked.slice(last));
-          return finish(segments.length > 0 ? segments : single(""));
-        })
-      : null;
   const eventColor = () =>
     entry.warning
       ? theme.chat.warning
@@ -352,34 +332,149 @@ function EntryView(props: {
     if (!ownNick) return false;
     return mentionsNick(content(), ownNick);
   };
-  const contentTextStyle = (normalColor: () => string) => {
+
+  const prefixSpans = createMemo<StyledSpan[]>(() => {
+    if (!hasNick) return [];
+    const users = props.users;
+    const user = users && entry.nick ? findRoomUser(users, entry.nick) : undefined;
+    const bracket = userBracketColor(theme, user);
+    const nick = resolveNickColor(theme, {
+      nick: entry.nick,
+      self: entry.self,
+      users,
+      rights: entry.rights,
+    });
+    const format = formatting().nicknames;
+    return renderNicknameSegments(entry.nick ?? "", nicknameTemplate()).map(
+      (segment) => ({
+        text: segment.text,
+        style: spanStyle(segment.kind === "nick" ? nick : bracket, format),
+      }),
+    );
+  });
+
+  const messageSpans = createMemo<StyledSpan[]>(() => {
+    if (!hasNick) return [];
     const mention = isMention();
-    return {
-      fg: mention ? theme.chat.mention : normalColor(),
-      ...textFormatStyle(mention ? "bold" : formatting().chat),
-    };
-  };
+    const chatFormat = formatting().chat;
+    const nickFormat = formatting().nicknames;
+    const normalColor = type === "message" ? messageColor() : emoteColor();
+    const users = props.users;
+    const user = users && entry.nick ? findRoomUser(users, entry.nick) : undefined;
+    const bracket = userBracketColor(theme, user);
+    const nick = resolveNickColor(theme, {
+      nick: entry.nick,
+      self: entry.self,
+      users,
+      rights: entry.rights,
+    });
+    const spans: StyledSpan[] = [];
+    for (const segment of resolved().segments) {
+      if (segment.text.length === 0) continue;
+      if (segment.kind === "nick") {
+        spans.push({ text: segment.text, style: spanStyle(nick, nickFormat) });
+      } else if (segment.kind === "nickWrapper") {
+        spans.push({
+          text: segment.text,
+          style: spanStyle(bracket, nickFormat),
+        });
+      } else if (segment.kind === "value") {
+        spans.push({
+          text: segment.text,
+          style: mention
+            ? spanStyle(theme.chat.mention, "bold")
+            : spanStyle(normalColor, chatFormat),
+        });
+      } else {
+        spans.push({
+          text: segment.text,
+          style: spanStyle(theme.text.muted, chatFormat),
+        });
+      }
+    }
+    return spans;
+  });
+
+  const systemSpans = createMemo<StyledSpan[]>(() => {
+    if (type !== "system") return [];
+    const chatFormat = formatting().chat;
+    const nickFormat = formatting().nicknames;
+    const spans: StyledSpan[] = [];
+    for (const segment of resolved().segments) {
+      if (segment.text.length === 0) continue;
+      if (segment.kind === "bracket") {
+        spans.push({ text: segment.text, style: { fg: eventColor() } });
+        continue;
+      }
+      if (segment.kind === "nick" || segment.kind === "nickWrapper") {
+        const nick = segment.nick ?? "";
+        const user = props.users ? findRoomUser(props.users, nick) : undefined;
+        const status = eventNickValue(entry.nickStatuses, nick) ?? user?.status;
+        if (segment.kind === "nickWrapper") {
+          spans.push({
+            text: segment.text,
+            style: spanStyle(
+              userBracketColor(
+                theme,
+                status !== undefined ? { status } : undefined,
+              ),
+              nickFormat,
+            ),
+          });
+          continue;
+        }
+        const rights = user?.rights ?? eventNickValue(entry.nickRights, nick);
+        spans.push({
+          text: segment.text,
+          style: spanStyle(
+            resolveNickColor(theme, {
+              nick,
+              self:
+                props.ownNick !== undefined &&
+                nick.toLowerCase() === props.ownNick.toLowerCase(),
+              users: props.users,
+              status,
+              rights,
+            }),
+            nickFormat,
+          ),
+        });
+        continue;
+      }
+      spans.push({
+        text: segment.text,
+        style: spanStyle(eventTextColor(), chatFormat),
+      });
+    }
+    return spans;
+  });
+
+  const noticeLineSpans = createMemo<StyledSpan[]>(() => {
+    if (type !== "notice") return [];
+    return noticeSpans(
+      resolved().segments,
+      t("transcript.noticePrefix"),
+      theme.chat.notice,
+      formatting().chat,
+    );
+  });
+
+  const errorSpans = createMemo<StyledSpan[]>(() => {
+    if (type !== "error") return [];
+    const format = formatting().chat;
+    const spans: StyledSpan[] = [];
+    for (const segment of resolved().segments) {
+      if (segment.text.length === 0) continue;
+      spans.push({
+        text: segment.text,
+        style: spanStyle(theme.chat.error, format),
+      });
+    }
+    return spans;
+  });
 
   let prefixNode: JSX.Element;
   if (hasNick) {
-    const nameColors = createMemo<{ bracket: string; nick: string }>(
-      (previous) => {
-        const users = props.users;
-        const user =
-          users && entry.nick ? findRoomUser(users, entry.nick) : undefined;
-        const bracket = userBracketColor(theme, user);
-        const nick = resolveNickColor(theme, {
-          nick: entry.nick,
-          self: entry.self,
-          users,
-          rights: entry.rights,
-        });
-        if (previous && previous.bracket === bracket && previous.nick === nick) {
-          return previous;
-        }
-        return { bracket, nick };
-      },
-    );
     prefixNode = (
       <text
         width={props.columns.prefix}
@@ -388,30 +483,9 @@ function EntryView(props: {
         wrapMode="none"
         textAlign="right"
       >
-        <span
-          style={{
-            fg: nameColors().bracket,
-            ...textFormatStyle(formatting().nicknames),
-          }}
-        >
-          {"<"}
-        </span>
-        <span
-          style={{
-            fg: nameColors().nick,
-            ...textFormatStyle(formatting().nicknames),
-          }}
-        >
-          {entry.nick ?? ""}
-        </span>
-        <span
-          style={{
-            fg: nameColors().bracket,
-            ...textFormatStyle(formatting().nicknames),
-          }}
-        >
-          {">"}
-        </span>
+        <For each={prefixSpans()}>
+          {(segment) => <span style={segment.style}>{segment.text}</span>}
+        </For>
       </text>
     );
   } else if (marker) {
@@ -433,75 +507,35 @@ function EntryView(props: {
     );
   }
 
+  const renderSpans = (spans: () => StyledSpan[]) => (
+    <For each={spans()}>
+      {(segment) => <span style={segment.style}>{segment.text}</span>}
+    </For>
+  );
+
   let contentNode: JSX.Element;
-  if (type === "message") {
+  if (hasNick) {
     contentNode = (
       <text wrapMode="word" width="100%">
-        <span style={contentTextStyle(messageColor)}>
-          {content()}
-        </span>
-      </text>
-    );
-  } else if (type === "emote") {
-    contentNode = (
-      <text wrapMode="word" width="100%">
-        <span style={{ fg: theme.text.muted }}>* </span>
-        <span style={contentTextStyle(emoteColor)}>
-          {content()}
-        </span>
+        {renderSpans(messageSpans)}
       </text>
     );
   } else if (type === "system") {
     contentNode = (
       <text wrapMode="word" width="100%">
-        <span style={{ fg: eventColor() }}>{"["}</span>
-        <For each={eventSegments!()}>
-          {(segment) => (
-            <span
-              style={{
-                fg: segment.color,
-                ...textFormatStyle(
-                  segment.nick ? formatting().nicknames : formatting().chat,
-                ),
-              }}
-            >
-              {segment.text}
-            </span>
-          )}
-        </For>
-        <span style={{ fg: eventColor() }}>{"]"}</span>
+        {renderSpans(systemSpans)}
       </text>
     );
   } else if (type === "notice") {
     contentNode = (
       <text wrapMode="word" width="100%">
-        <b>
-          <span style={{ fg: theme.chat.notice }}>
-            {t("transcript.noticePrefix")}
-          </span>
-        </b>
-        <span
-          style={{
-            fg: theme.chat.notice,
-            ...textFormatStyle(formatting().chat),
-          }}
-        >
-          {" "}
-          {content()}
-        </span>
+        {renderSpans(noticeLineSpans)}
       </text>
     );
   } else {
     contentNode = (
       <text wrapMode="word" width="100%">
-        <span
-          style={{
-            fg: theme.chat.error,
-            ...textFormatStyle(formatting().chat),
-          }}
-        >
-          {content()}
-        </span>
+        {renderSpans(errorSpans)}
       </text>
     );
   }
@@ -688,10 +722,14 @@ export function Transcript(props: TranscriptProps): JSX.Element {
   const columns = createMemo<ColumnWidths>((previous) => {
     const showTimestamps = timestampsVisible();
     const locale = getLocale();
+    const nicknameTemplate = resolveNicknameTemplate(
+      props.templateOverrides,
+      locale,
+    );
     let time = 0;
     let prefix = 0;
     for (const entry of props.entries) {
-      const metrics = entryMetrics(entry);
+      const metrics = entryMetrics(entry, nicknameTemplate);
       if (showTimestamps) {
         if (metrics.timeLocale !== locale) {
           metrics.timeWidth = Bun.stringWidth(`[${formatTime(entry.ts)}]`);
@@ -713,6 +751,8 @@ export function Transcript(props: TranscriptProps): JSX.Element {
     const showTimestamps = timestampsVisible();
     const cols = columns();
     const locale = getLocale();
+    const overrides = props.templateOverrides;
+    const signature = templateSignature(overrides, locale);
     const contentWidth =
       width -
       (showTimestamps ? cols.time + 1 : 0) -
@@ -727,11 +767,17 @@ export function Transcript(props: TranscriptProps): JSX.Element {
     for (let i = 0; i < entries.length; i += 1) {
       const entry = entries[i]!;
       let metrics = entryTextMetricsCache.get(entry);
-      if (!metrics || metrics.locale !== locale) {
-        const content = entryContentText(entry);
+      if (
+        !metrics ||
+        metrics.locale !== locale ||
+        metrics.signature !== signature
+      ) {
+        const content = entryContentText(entry, locale);
+        const resolved = resolveEntry(entry, overrides, locale);
         metrics = {
           locale,
-          text: entryDisplayText(entry, content),
+          signature,
+          text: resolved.text,
           link: entryEmbedLink(entry, content),
           width: -1,
           lines: 1,
@@ -860,6 +906,7 @@ export function Transcript(props: TranscriptProps): JSX.Element {
               showTimestamps={timestampsVisible()}
               userColors={props.userColors}
               textFormatting={textFormatting()}
+              templateOverrides={props.templateOverrides}
               embedPreviewCache={props.embedPreviewCache}
               embedArtworkCache={props.embedArtworkCache}
               presence={presence}
